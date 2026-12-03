@@ -52,10 +52,51 @@ export async function recentPassFailures(
   }));
 }
 
-/** GET <api>/readyz. Any non-200, timeout or network error is "not ok". */
+/**
+ * Cold starts: the API runs in a container that scales to zero, and a cold start takes ~15-35s before
+ * "Server listening" (measured 2026-11-24 and 2026-12-03). A single 10s GET timed out on both nights and
+ * paged a false "API readiness DOWN". So the probe retries until PROBE_BUDGET_MS has passed: a cold start
+ * answers inside it, a real outage (non-200 or unreachable for a full minute) still fails.
+ */
+const PROBE_BUDGET_MS = 60_000;
+const PROBE_RETRY_DELAY_MS = 5_000;
+
+export interface ProbeOptions {
+  budgetMs?: number;
+  retryDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** GET <api>/readyz, retried for up to a minute. Not ok only when no attempt returned 200. */
 export async function probeApi(
   apiUrl: string,
   fetchImpl: typeof fetch = fetch,
+  opts: ProbeOptions = {},
+): Promise<{ ok: boolean; detail: string }> {
+  const budget = opts.budgetMs ?? PROBE_BUDGET_MS;
+  const delay = opts.retryDelayMs ?? PROBE_RETRY_DELAY_MS;
+  const sleep =
+    opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const deadline = Date.now() + budget;
+  let attempts = 0;
+  let last = { ok: false, detail: "GET /readyz: no attempt made" };
+  for (;;) {
+    attempts++;
+    last = await probeOnce(apiUrl, fetchImpl);
+    if (last.ok) {
+      return attempts === 1
+        ? last
+        : { ok: true, detail: `${last.detail} (after ${attempts} attempts)` };
+    }
+    if (Date.now() + delay >= deadline) break;
+    await sleep(delay);
+  }
+  return { ok: false, detail: `${last.detail} (${attempts} attempts)` };
+}
+
+async function probeOnce(
+  apiUrl: string,
+  fetchImpl: typeof fetch,
 ): Promise<{ ok: boolean; detail: string }> {
   const url = `${apiUrl}/readyz`;
   try {
