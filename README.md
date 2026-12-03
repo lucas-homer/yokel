@@ -115,10 +115,10 @@ REGS_API_KEY=xxx bash infra/scripts/seed-docketclock-secrets.sh
 - `WEBHOOK_HMAC_SECRET` — signing secret for the webhook delivery surface (seeded now; consumed
   once webhooks land)
 
-Alert delivery (ntfy topic + healthchecks.io dead-man URL) is seeded via
-`infra/scripts/seed-alerting-secrets.sh`, and the R2 offsite credentials flow from Terraform via
-`infra/scripts/seed-r2-secrets.sh` — see the Alerting and Backups sections of
-[infra/README.md](infra/README.md).
+The R2 offsite credentials flow from Terraform via `infra/scripts/seed-r2-secrets.sh` — see the
+Backups section of [infra/README.md](infra/README.md). Alerting now runs in the cloud poller
+(healthchecks.io → ntfy + email); see the Alerts section of
+[infra/cloudflare/README.md](infra/cloudflare/README.md).
 
 For host-side scripts and smokes, copy `.env.example` → `.env`.
 
@@ -154,7 +154,6 @@ pnpm --filter @yokel/docketclock eval:chain    # adjudicator gold-corpus eval
 ```bash
 task backup-status    # one-shot freshness report: PITR windows, WAL, dumps, snapshots, R2 mirror
 task drill-pitr       # Drill A: scratch PITR restore + assertions (monthly; automatable — see infra/README)
-task alert-drill      # quarterly fire drill: stage a real outage, confirm the page reaches a phone
 ```
 
 ## Working setup
