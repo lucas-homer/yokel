@@ -262,7 +262,12 @@ export function pageOf(
 ) {
   const b = (body ?? {}) as Record<string, unknown>;
   const items = Array.isArray(b[listKey]) ? (b[listKey] as unknown[]) : [];
-  const total = Number(b.totalrecords ?? b.totalRecords);
+  // A missing or null total must stay null (unknown), not become 0: Number(null) === 0.
+  const rawTotal = b.totalrecords ?? b.totalRecords;
+  const total =
+    rawTotal === null || rawTotal === undefined || rawTotal === ""
+      ? NaN
+      : Number(rawTotal);
   return { items, total: Number.isFinite(total) ? total : null };
 }
 

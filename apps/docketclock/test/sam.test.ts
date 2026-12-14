@@ -21,6 +21,7 @@ import {
   parseOrg,
   parseSamWallClock,
   redactKey,
+  pageOf,
 } from "../src/sources/sam-gov.js";
 import { samSyncOnce, takeRequest } from "../src/sam/sync.js";
 
@@ -116,6 +117,22 @@ function assert(name: string, cond: boolean, detail = "") {
     "SamRequestError message never holds the key",
     !e.message.includes("SECRET"),
     e.message,
+  );
+}
+
+{
+  assert(
+    "pageOf: a null total stays null (unknown), not 0",
+    pageOf({ orglist: [], totalrecords: null }, "orglist").total === null,
+  );
+  assert(
+    "pageOf: a missing total is null",
+    pageOf({ opportunitiesData: [] }, "opportunitiesData").total === null,
+  );
+  assert(
+    "pageOf: a numeric-string total parses",
+    pageOf({ opportunitiesData: [], totalRecords: "42" }, "opportunitiesData")
+      .total === 42,
   );
 }
 
