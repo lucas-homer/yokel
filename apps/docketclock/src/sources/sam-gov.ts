@@ -55,6 +55,8 @@ export function fhOrgsUrl(p: {
   offset: number;
   updatedFrom?: string; // YYYY-MM-DD
   updatedTo?: string;
+  /** FH returns ACTIVE orgs only unless asked; "INACTIVE" finds orgs that were retired. */
+  status?: "ACTIVE" | "INACTIVE";
 }): string {
   const q = new URLSearchParams({
     api_key: p.apiKey,
@@ -63,6 +65,7 @@ export function fhOrgsUrl(p: {
   });
   if (p.updatedFrom) q.set("updateddatefrom", p.updatedFrom);
   if (p.updatedTo) q.set("updateddateto", p.updatedTo);
+  if (p.status) q.set("status", p.status);
   return `${FH_ORGS_URL}?${q}`;
 }
 
@@ -179,6 +182,8 @@ export interface ParsedOpportunity {
   postedAt: Date | null;
   responseDeadlineRaw: string | null;
   responseDeadline: Date | null;
+  /** The stated calendar date (YYYY-MM-DD) for a timestamped OR a date-only deadline; null otherwise. */
+  responseDeadlineDate: string | null;
   archiveDate: string | null;
   fullParentPathCode: string | null;
   fullParentPathName: string | null;
@@ -205,6 +210,7 @@ export function parseOpportunity(item: unknown): ParsedOpportunity | null {
     postedAt: parseSamWallClock(str(o.postedDate)),
     responseDeadlineRaw: rdl,
     responseDeadline: parseOffsetInstant(rdl),
+    responseDeadlineDate: statedDate(rdl),
     archiveDate:
       archive && /^\d{4}-\d{2}-\d{2}/.test(archive)
         ? archive.slice(0, 10)
@@ -214,6 +220,21 @@ export function parseOpportunity(item: unknown): ParsedOpportunity | null {
     naicsCode: str(o.naicsCode),
     setAsideCode: str(o.typeOfSetAside) ?? str(o.setAsideCode),
   };
+}
+
+/**
+ * The calendar date a deadline states, read from its own text, never converted between zones. SAM serves
+ * both "2026-12-14T13:00:00-05:00" and a bare "2026-12-29" (live check, Dec 2026). Anything else → null.
+ */
+export function statedDate(raw: string | null): string | null {
+  if (!raw) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(raw.trim());
+  if (!m) return null;
+  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ||
+    d.toISOString().slice(0, 10) !== `${m[1]}-${m[2]}-${m[3]}`
+    ? null
+    : `${m[1]}-${m[2]}-${m[3]}`;
 }
 
 export interface ParsedOrg {

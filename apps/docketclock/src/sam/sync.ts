@@ -45,6 +45,8 @@ import {
 export const DELTA_EVERY_MS = 20 * 60 * 60 * 1000;
 
 type SamSource = "sam_federal_hierarchy" | "sam_opportunities";
+/** A sam_sync_state key: one per sync. The inactive-org sync writes FH observations, so it has no source of its own. */
+type SyncKey = SamSource | "sam_federal_hierarchy_inactive";
 
 export interface SamSyncSummary {
   skippedNoKey: boolean;
@@ -194,20 +196,21 @@ export async function upsertContractDeadline(
   await tx`
     insert into contract_deadlines
       (notice_id, subject_id, title, solicitation_number, notice_type, base_type, active, posted_at,
-       response_deadline, response_deadline_raw, archive_date, full_parent_path_code,
+       response_deadline, response_deadline_raw, response_deadline_date, archive_date, full_parent_path_code,
        full_parent_path_name, agency_fhorgid, naics_code, set_aside_code, source_url, observation_id,
        deadline_changed_at, first_seen_at, last_seen_at)
     values
       (${opp.noticeId}, ${opportunitySubjectId(opp.noticeId)}, ${opp.title}, ${opp.solicitationNumber},
        ${opp.type}, ${opp.baseType}, ${opp.active}, ${opp.postedAt}, ${opp.responseDeadline},
-       ${opp.responseDeadlineRaw}, ${opp.archiveDate}, ${opp.fullParentPathCode},
+       ${opp.responseDeadlineRaw}, ${opp.responseDeadlineDate}, ${opp.archiveDate}, ${opp.fullParentPathCode},
        ${opp.fullParentPathName}, ${agency}, ${opp.naicsCode}, ${opp.setAsideCode},
        ${noticeUrl(opp.noticeId)}, ${observationId}, ${null}, ${now}, ${now})
     on conflict (notice_id) do update set
       title = excluded.title, solicitation_number = excluded.solicitation_number,
       notice_type = excluded.notice_type, base_type = excluded.base_type, active = excluded.active,
       posted_at = excluded.posted_at, response_deadline = excluded.response_deadline,
-      response_deadline_raw = excluded.response_deadline_raw, archive_date = excluded.archive_date,
+      response_deadline_raw = excluded.response_deadline_raw,
+      response_deadline_date = excluded.response_deadline_date, archive_date = excluded.archive_date,
       full_parent_path_code = excluded.full_parent_path_code,
       full_parent_path_name = excluded.full_parent_path_name,
       agency_fhorgid = coalesce(excluded.agency_fhorgid, contract_deadlines.agency_fhorgid),
@@ -231,7 +234,9 @@ interface SyncState {
 }
 
 interface SourceSpec {
-  source: SamSource;
+  source: SyncKey;
+  /** Skip the backfill: start in delta from today (for the inactive-org sync, where history isn't wanted). */
+  deltaOnly?: boolean;
   pageSize: number;
   listKey: "orglist" | "opportunitiesData";
   /** the backfill window, fixed when the backfill starts so offsets stay stable across days */
@@ -254,7 +259,7 @@ const asDate = (v: unknown): string | null =>
 
 async function readState(
   sql: SqlHandle,
-  source: SamSource,
+  source: SyncKey,
 ): Promise<SyncState | null> {
   const [r] = await sql<
     {
@@ -279,7 +284,7 @@ async function readState(
 
 async function writeState(
   sql: SqlHandle,
-  source: SamSource,
+  source: SyncKey,
   s: SyncState,
 ): Promise<void> {
   await sql`
@@ -323,6 +328,25 @@ const FH: SourceSpec = {
     await upsertFederalOrg(tx, org, r.observationId, now);
     return { inserted: r.inserted, deadlineChanged: false };
   },
+};
+
+/**
+ * Orgs that go INACTIVE. FH's default query lists ACTIVE orgs only (live check, Dec 2026: 911 active vs
+ * 1,710 inactive), so without this a retired org would silently keep its last ACTIVE row forever. Delta
+ * only — the historical inactive orgs aren't worth ~18 requests of a 9/day budget. About +1 request/day.
+ */
+const FH_INACTIVE: SourceSpec = {
+  ...FH,
+  source: "sam_federal_hierarchy_inactive",
+  deltaOnly: true,
+  url: (apiKey, s) =>
+    fhOrgsUrl({
+      apiKey,
+      offset: s.page_offset,
+      updatedFrom: s.window_from ?? undefined,
+      updatedTo: s.window_to ?? undefined,
+      status: "INACTIVE",
+    }),
 };
 
 const OPPORTUNITIES: SourceSpec = {
@@ -385,13 +409,22 @@ async function runSource(
   let state = await readState(sql, spec.source);
   if (!state) {
     const w = spec.backfillWindow(today);
-    state = {
-      phase: "backfill",
-      page_offset: 0,
-      window_from: w.from,
-      window_to: w.to,
-      last_completed_at: null,
-    };
+    state = spec.deltaOnly
+      ? {
+          // First delta runs ~20h from now and covers orgs retired since today.
+          phase: "delta",
+          page_offset: 0,
+          window_from: today,
+          window_to: null,
+          last_completed_at: now,
+        }
+      : {
+          phase: "backfill",
+          page_offset: 0,
+          window_from: w.from,
+          window_to: w.to,
+          last_completed_at: null,
+        };
     await writeState(sql, spec.source, state);
   }
   if (state.phase === "delta") {
@@ -488,6 +521,17 @@ export async function samSyncOnce(
   if (fh.budgetExhausted) {
     summary.budgetExhausted = true;
     return summary;
+  }
+  // Only once the active backfill is done, so the inactive delta never steals its budget.
+  if (fh.backfillDone) {
+    const gone = await runSource(sql, FH_INACTIVE, apiKey, get, now);
+    summary.requests += gone.requests;
+    summary.orgsSeen += gone.seen;
+    summary.orgsInserted += gone.inserted;
+    if (gone.budgetExhausted) {
+      summary.budgetExhausted = true;
+      return summary;
+    }
   }
   const opp = await runSource(sql, OPPORTUNITIES, apiKey, get, now);
   summary.requests += opp.requests;

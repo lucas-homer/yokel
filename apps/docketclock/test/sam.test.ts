@@ -22,6 +22,7 @@ import {
   parseSamWallClock,
   redactKey,
   pageOf,
+  statedDate,
 } from "../src/sources/sam-gov.js";
 import { samSyncOnce, takeRequest } from "../src/sam/sync.js";
 
@@ -136,12 +137,51 @@ function assert(name: string, cond: boolean, detail = "") {
   );
 }
 
+{
+  // Real shapes from the Dec 2026 live check: ~40% of solicitations (DLA) carry a bare date.
+  const cases: [string | null, string | null][] = [
+    ["2026-12-14T13:00:00-05:00", "2026-12-14"],
+    ["2026-12-17T23:59:00-05:00", "2026-12-17"], // stated local date, NOT shifted to UTC (12-18)
+    ["2026-12-29", "2026-12-29"],
+    ["2026-02-30", null], // not a real date
+    ["12/29/2026", null],
+    ["", null],
+    [null, null],
+  ];
+  for (const [raw, want] of cases) {
+    assert(
+      `statedDate(${JSON.stringify(raw)}) → ${JSON.stringify(want)}`,
+      statedDate(raw) === want,
+      String(statedDate(raw)),
+    );
+  }
+  const dla = parseOpportunity({
+    noticeId: "dla1",
+    type: "Combined Synopsis/Solicitation",
+    postedDate: "2026-12-14",
+    responseDeadLine: "2026-12-29",
+    fullParentPathCode: "097.97AS.DLA MARITIME",
+  });
+  assert(
+    "date-only deadline: no instant (never guess a zone), but the stated date is kept",
+    dla?.responseDeadline === null &&
+      dla?.responseDeadlineDate === "2026-12-29" &&
+      dla?.responseDeadlineRaw === "2026-12-29",
+    JSON.stringify(dla),
+  );
+}
+
 // ── against Postgres ────────────────────────────────────────────────────────────────────────────────
 const sql = createClient();
 
 /** A fake SAM: N orgs and a set of notices, served by offset; counts calls; can be told to 429. */
 function fakeSam(opts: { orgs: number; notices: Record<string, unknown>[] }) {
-  const state = { calls: 0, throttle: false, notices: opts.notices };
+  const state = {
+    calls: 0,
+    throttle: false,
+    notices: opts.notices,
+    urls: [] as string[],
+  };
   const orgs = Array.from({ length: opts.orgs }, (_, i) =>
     i === 0
       ? {
@@ -163,14 +203,20 @@ function fakeSam(opts: { orgs: number; notices: Record<string, unknown>[] }) {
   );
   const get = async (url: string) => {
     state.calls++;
+    state.urls.push(url);
     if (state.throttle)
       throw new SamRequestError(`GET ${url} -> 429 Too Many Requests`, 429);
     const u = new URL(url);
     const offset = Number(u.searchParams.get("offset"));
     const limit = Number(u.searchParams.get("limit"));
     if (u.pathname.includes("federalorganizations")) {
-      // a delta (updateddatefrom) returns nothing new
-      const list = u.searchParams.get("updateddatefrom") ? [] : orgs;
+      // status=INACTIVE: org 2 has been retired. Any other delta (updateddatefrom) returns nothing new.
+      const list =
+        u.searchParams.get("status") === "INACTIVE"
+          ? [{ ...orgs[1]!, status: "INACTIVE" }]
+          : u.searchParams.get("updateddatefrom")
+            ? []
+            : orgs;
       return {
         totalrecords: list.length,
         orglist: list.slice(offset, offset + limit),
@@ -310,9 +356,21 @@ try {
       "select count(*) n from sam_observations where source = 'sam_opportunities'",
     );
     assert(
-      "day 3: two requests (one per delta)",
-      s.requests === 2,
+      "day 3: three requests (FH delta, FH inactive delta, opportunities delta)",
+      s.requests === 3,
       JSON.stringify(s),
+    );
+    assert(
+      "day 3: the inactive delta asks FH for status=INACTIVE",
+      sam.state.urls.some((u) => /status=INACTIVE/.test(u)),
+    );
+    const [retired] = await sql<{ status: string }[]>`
+      select status from federal_orgs where fhorgid = '2'
+    `;
+    assert(
+      "day 3: a retired org's projection flips to INACTIVE",
+      retired?.status === "INACTIVE",
+      String(retired?.status),
     );
     assert(
       "only the amended notice appends",

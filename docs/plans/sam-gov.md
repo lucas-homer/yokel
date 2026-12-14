@@ -49,14 +49,26 @@ Both sources run the same state machine, FH first (it is small and opportunities
 
 Steady state is about 2–4 requests a day. Neon traffic is a few MB a day of writes.
 
-## Open, to confirm with a live key
+## Live check (2026-12-14, 4 requests, personal key)
 
-1. The `responseDeadLine` format and zone (the docs don't say; the parser accepts only ISO with an offset).
-2. That an amended notice comes back with a newer `postedDate` (else the posted-date delta misses it, and
-   we would add a re-check of open notices by deadline window).
-3. FH default `status` is active only, so an org that goes inactive may never appear in a delta.
-4. Whether the Opportunities API shares FH's 10/day limit (its page gives no numbers).
-5. The `fullParentPathCode` → `agency_code` match used for agency resolution.
+1. **`responseDeadLine` comes in three shapes.** Of 50 notices posted that day: 18 ISO with the office's own
+   offset (`2026-12-14T13:00:00-05:00`, `…-06:00`, `…-08:00`), 21 a bare date (`2026-12-29`, all DLA
+   Combined Synopsis/Solicitations), 11 none (mostly Award Notices). The bare date is kept as
+   `response_deadline_date` (the stated calendar date, also set for the timestamped shape) with
+   `response_deadline` still null: we never guess a zone.
+2. **Amendments: still open.** No amendment in the sample, and a solicitation-number lookup returned one
+   version. Check against real data once the poller has run a while: a solicitation number with more than
+   one `noticeId`, or a notice whose `postedDate` moved. `postedDate` is a bare date.
+3. **Confirmed: FH lists ACTIVE orgs only by default** (911 active, 1,710 inactive). A delta-only
+   `status=INACTIVE` sync (`sam_federal_hierarchy_inactive`, about +1 request/day, starts after the active
+   backfill) catches orgs that retire.
+4. **Unknown.** Neither API sends rate-limit headers. The shared 9/day budget stays.
+5. **Department match works:** `fullParentPathCode` is `CGAC.subtier.office…` (`097.97AS.DLA MARITIME…`,
+   `021.2100.AMC…`), and FH departments carry the 3-digit CGAC. The sub-tier match on the second segment
+   is not yet checked against real sub-tier rows.
+
+Also seen: FH ids are JSON numbers (parsed to strings), all 51 notices parsed with no errors, and the open
+backfill is about 20 pages at 1,000/page, so a few days at 9 requests a day.
 
 ## Not in v1
 

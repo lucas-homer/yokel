@@ -73,6 +73,10 @@ create table if not exists contract_deadlines (
   -- raw value is absent or carries no offset (we never guess a zone).
   response_deadline       timestamptz,
   response_deadline_raw   text,
+  -- The calendar date the notice states, in its own zone. Set for BOTH shapes SAM serves: a timestamp
+  -- with an offset (2026-12-14T13:00:00-05:00 → 2026-12-14) and a bare date (2026-12-29, common on DLA
+  -- notices: ~40% of a live sample). Lets a date-only deadline be queried without guessing a zone.
+  response_deadline_date  date,
   archive_date            date,
   full_parent_path_code   text,
   full_parent_path_name   text,
@@ -87,6 +91,8 @@ create table if not exists contract_deadlines (
 );
 create index if not exists contract_deadlines_deadline_idx
   on contract_deadlines (response_deadline) where response_deadline is not null;
+create index if not exists contract_deadlines_deadline_date_idx
+  on contract_deadlines (response_deadline_date) where response_deadline_date is not null;
 create index if not exists contract_deadlines_agency_idx on contract_deadlines (agency_fhorgid);
 
 -- ── sam_request_budget — the per-UTC-day request counter (a personal key gets ~10 requests/day) ────
@@ -98,7 +104,9 @@ create table if not exists sam_request_budget (
 
 -- ── sam_sync_state — where each SAM sync is (backfill paging survives a budget cut across days) ────
 create table if not exists sam_sync_state (
-  source            text primary key check (source in ('sam_opportunities', 'sam_federal_hierarchy')),
+  -- sam_federal_hierarchy_inactive: a delta-only sync of retired orgs (FH lists ACTIVE ones by default).
+  source            text primary key check (source in ('sam_opportunities', 'sam_federal_hierarchy',
+                                                       'sam_federal_hierarchy_inactive')),
   phase             text not null check (phase in ('backfill', 'delta')),
   page_offset       integer not null default 0,
   window_from       date,                 -- the current query window (inclusive)
