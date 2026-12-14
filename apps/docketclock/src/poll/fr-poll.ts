@@ -145,6 +145,8 @@ export interface FrPollOptions {
   interFetchDelayMs?: number;
   maxFailAttempts?: number;
   deadLetterRetryStaleAfterMs?: number;
+  /** Backoff cap for the dead-letter drain: each failed retry doubles the wait, up to this. */
+  deadLetterRetryMaxStaleAfterMs?: number;
   /**
    * The KEYWORD (amendment) discovery trailing window, in days. The keyword set is bounded by
    * conditions[publication_date][gte] = (Eastern now - keywordLookbackDays) so it pages a recent window
@@ -172,6 +174,9 @@ const DEFAULTS = {
   // #21: a dead-lettered FR doc is re-attempted by the drain sweep at most this often — a SLOW cadence so
   // a perma-failing doc cannot re-burn the budget, while a recovered doc still self-heals within ~6h.
   deadLetterRetryStaleAfterMs: 6 * 3_600_000,
+  // Each failed drain retry doubles the wait (6h → 12h → 24h), capped here: most dead-letters are
+  // permanent (404 withdrawn docs), and 24h still lets a parser fix drain them within a day.
+  deadLetterRetryMaxStaleAfterMs: 24 * 3_600_000,
   // #26 KEYWORD DISCOVERY trailing window. Amendment notices (extension/correction/reopening/withdrawal)
   // are published CLOSE in time to the window they amend (days/weeks), so a recent trailing window catches
   // them without paging all of FR history. 120 days is a comfortable margin over the typical correction/
@@ -400,11 +405,12 @@ export async function pollFrOnce(
     // counted; one still broken bumps last_retry_at (+ attempts) so it is not re-attempted until stale
     // again. Runs INSIDE the try (so a sweep failure still hits the finally touchPolledAt). Per-doc
     // try/catch isolation.
-    const dlRetry = await selectDeadLetteredForRetry(
-      sql,
-      SOURCE,
-      new Date(now.getTime() - o.deadLetterRetryStaleAfterMs),
-    );
+    const dlRetry = await selectDeadLetteredForRetry(sql, SOURCE, {
+      now,
+      staleAfterMs: o.deadLetterRetryStaleAfterMs,
+      maxStaleAfterMs: o.deadLetterRetryMaxStaleAfterMs,
+      threshold: o.maxFailAttempts,
+    });
     for (const dl of dlRetry) {
       summary.deadLetterRetried++;
       if (fetchAttempts > 0 && o.interFetchDelayMs > 0) {
