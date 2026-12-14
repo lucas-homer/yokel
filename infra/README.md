@@ -127,7 +127,7 @@ API/poller pods are `UP` and kube-state-metrics/node-exporter are scraping.
 **Dashboards + alerts (Slice B / PR-B3)** are provisioned into Grafana from `platform-grafana.yaml`
 (no manual import). Under **Dashboards** you'll find _DocketClock — App_ (poll/chain cycles, adjudicator
 LLM latency/tokens/verdicts/cache-hit, HTTP p95/5xx, `db_up`) and _Cluster — Overview_ (node
-CPU/mem/disk, plus pod restarts/memory by namespace). Under **Alerting → Alert rules**: _Poller stalled_
+CPU/mem/disk, plus pod restarts/memory by namespace). The (now retired) Mini alert rules were: _Poller stalled_
 (heartbeat age > 3× interval), _LLM adjudicator error spike_, _API readiness down_ (`db_up == 0`), and
 _Poll pass failing_ (#91: ≥3 poll-pass throws in 1h, one alert instance per pass — catches a single
 source going dark while the cycle heartbeat stays green, the regs-key incident of 2026-07). Each rule
@@ -142,46 +142,10 @@ That means the regulations.gov key in Vault is invalid/revoked — rotate it wit
 the next few cycles (200 windows/cycle budget). Other passes: read the pass's thrown error in the
 poller logs — the counter only increments when a pass throws and is isolated.
 
-**Alert delivery (Slice V / PR-V3)** — every rule (the three above + the `Backups` folder) routes to
-the **ntfy** contact point: a hosted-push topic your phone subscribes to via the ntfy app, formatted by
-ntfy's built-in `?template=grafana`. The topic URL is a _secret_ (whoever knows the topic can read and
-spoof alerts): it lives at Vault `secret/observability/alerting`, flows ESO → the `grafana-alerting`
-Secret → pod env (`envFromSecret`) → `${ALERTING_NTFY_URL}` interpolation in the provisioned contact
-point — never git. Arm it with `scripts/seed-alerting-secrets.sh` (generates + prints a topic if you
-don't pass `NTFY_TOPIC`; subscribe on the phone, then keep the topic somewhere safe). Until then the
-Vault placeholder is the old `local-noop` URL, so delivery no-ops; `local-noop` also stays defined as
-the one-line rollback (flip `policies.yaml`'s `receiver` back). Grafana reads env at pod start — the
-seed script rolls the Deployment for you after a rotation.
-
-**Dead-man's switch (`platform-deadman.yaml`)** — all of the above lives _inside_ the cluster; if
-colima/k3d/the Mini dies outright, Grafana can't page anyone. The `deadman-ping` CronJob
-(`observability` ns, hourly at :11) curls a [healthchecks.io](https://healthchecks.io) check that pages
-on ping _absence_ (configure the check by hand: period 1h, grace 1h → a total outage pages within
-~2h). The ping URL rides the same Vault path (`healthchecks_ping_url`, seeded via
-`HEALTHCHECKS_PING_URL=... scripts/seed-alerting-secrets.sh`); while it's still the placeholder the
-CronJob exits 0 without pinging, so nothing fails and nothing pages.
-
-**Fire drill — `task alert-drill` (quarterly).** An alert path is untested until it has paged
-someone. Two modes, both firing the REAL rule with its real thresholds and requiring a human to
-confirm the page + resolve reached a phone:
-
-- **`task alert-drill`** (_Poller stalled_, ~30m): pauses docketclock's auto-sync if Argo manages it
-  (git pins the poller at `replicas: 1`; selfHeal would revert the outage — locally the app is a
-  plain Helm release and there's nothing to pause), scales the poller to 0, waits for FIRING,
-  restores, waits for resolve. Timing note from the first run: scale-to-0 fires in **~13m**, not the
-  naive 45m+10m — the dead pod's heartbeat series goes stale in Prometheus and the rule's
-  `or vector(0)` fallback treats an absent metric as infinitely stale (by design: pod-gone pages
-  _faster_). The ~55–60m path is what a hung-but-still-running poller would take. It then prints the
-  manual dead-man half (suspend the CronJob once, wait for the absence page, restore).
-- **`task alert-drill -- ingest`** (_Poll pass failing_, ~90m; #91): re-stages the 2026-07 incident
-  for real — seeds an INVALID regs key into Vault (so the whole Vault → ESO → Secret → poller chain
-  is exercised and no Deployment spec drifts), waits ~36m for three failed 15m cycles to cross the
-  threshold, then restores the real key from the repo-root `.env` (verified present _before_
-  breaking anything) and waits the ~30–60m it takes the failures to age out of the rule's 1h window.
-
-Drill log:
-
-<!-- add PASS dates here -->
+**Alerting moved to the cloud (2026-12).** The Mini's Grafana alert rules, ntfy contact point,
+dead-man CronJob (`platform-deadman.yaml`) and `task alert-drill` were removed when the Mini was retired.
+The same rules now run in the Cloudflare poller (`apps/docketclock/src/alerts/`) and page through
+healthchecks.io → ntfy + email; see the **Alerts** section of [`infra/cloudflare/README.md`](cloudflare/README.md).
 
 **2026-07-11 PASS** (stall: fired t+13m, resolved t+3m after restore; page + resolve both reached
 the phone). **2026-07-15 PASS** (ingest, first run: invalid-key fault staged through Vault → ESO →

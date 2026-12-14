@@ -21,6 +21,12 @@ export interface HealthcheckDef {
   /** Extra seconds of silence tolerated before healthchecks.io pages. */
   grace: number;
   desc: string;
+  /**
+   * Who hears about it. "page" (default) = every integration in the project (ntfy push + email): real
+   * outages only. "email" = the project's email integrations only, no push: things that need attention
+   * eventually but are not the system being down.
+   */
+  notify?: "page" | "email";
 }
 
 const MIN = 60;
@@ -43,10 +49,13 @@ export const CHECKS = {
     slug: "docketclock-api",
     name: "DocketClock API readiness",
     timeout: 1 * HOUR,
-    grace: 30 * MIN,
+    // 75m, not 30m: the probe runs only in the top-of-hour cron slot, and that slot is sometimes skipped
+    // while a slow cycle holds the lock. 30m paged a DOWN/UP pair for one skipped slot (2026-12-02 20:32Z);
+    // two missed probes in a row (2h15m of silence) still page.
+    grace: 75 * MIN,
     desc:
       "The poller GETs the API's /readyz once an hour (Mini: 'API readiness down'). /fail = non-200 or " +
-      "unreachable. Also goes silent if the poller is down (see the poller check).",
+      "unreachable for a full minute (retried, so a container cold start doesn't page). Also goes silent if the poller is down (see the poller check).",
   },
   passes: {
     slug: "docketclock-passes",
@@ -83,7 +92,10 @@ export const CHECKS = {
     desc:
       "/fail while windows are escalated to a human or the oldest open conflict is over 7 days old " +
       "(Mini: 'Escalations pending', 'Review queue rot'). Pages once when work starts waiting and " +
-      "again when the queue is clear.",
+      "again when the queue is clear. Email only: a backlog is work waiting, not an outage.",
+    // Not a push: it sat DOWN for two weeks on a real but non-urgent backlog, and an always-red check on
+    // the paging channel teaches you to ignore that channel.
+    notify: "email",
   },
 } as const satisfies Record<string, HealthcheckDef>;
 

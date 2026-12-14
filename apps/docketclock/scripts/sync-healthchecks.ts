@@ -5,9 +5,9 @@
  *   HEALTHCHECKS_API_KEY=... tsx scripts/sync-healthchecks.ts [--dry-run]
  *
  * For each check: create it if no check has its slug, otherwise update name, timeout, grace and description
- * in place (its ping history and status are kept). Every check is attached to ALL of the project's
- * integrations (`channels: "*"`), so whatever integrations the healthchecks.io project has (ntfy, email) page for
- * all of them. Checks in the project that are not in checks.ts are listed, never deleted.
+ * in place (its ping history and status are kept). A check with `notify: "page"` (the default) is attached to
+ * ALL of the project's integrations (`channels: "*"`: ntfy push + email). A check with `notify: "email"` is
+ * attached to the project's email integrations only, so it never pushes to the phone. Checks in the project that are not in checks.ts are listed, never deleted.
  *
  * The API key is the project's read-write key (healthchecks.io → project Settings → API Access). It is
  * never printed.
@@ -47,6 +47,24 @@ async function api(path: string, init: RequestInit = {}): Promise<unknown> {
   return text ? JSON.parse(text) : null;
 }
 
+const { channels: integrations } = (await api("/channels/")) as {
+  channels: { id: string; name: string; kind: string }[];
+};
+const emailIds = integrations
+  .filter((i) => i.kind === "email")
+  .map((i) => i.id);
+
+function channelsFor(c: HealthcheckDef): string {
+  if (c.notify !== "email") return "*";
+  if (emailIds.length === 0) {
+    console.warn(
+      `${c.slug}: notify=email but the project has no email integration; attaching to all instead`,
+    );
+    return "*";
+  }
+  return emailIds.join(",");
+}
+
 const body = (c: HealthcheckDef) => ({
   name: c.name,
   slug: c.slug,
@@ -54,7 +72,7 @@ const body = (c: HealthcheckDef) => ({
   grace: c.grace,
   desc: c.desc,
   tags: "docketclock cloud",
-  channels: "*",
+  channels: channelsFor(c),
 });
 
 const { checks: remote } = (await api("/checks/")) as { checks: RemoteCheck[] };
@@ -64,7 +82,7 @@ for (const c of Object.values(CHECKS)) {
   const existing = bySlug.get(c.slug);
   const verb = existing ? "update" : "create";
   console.log(
-    `${dryRun ? "[dry-run] " : ""}${verb} ${c.slug} (every ${c.timeout / 60}m, grace ${c.grace / 60}m)` +
+    `${dryRun ? "[dry-run] " : ""}${verb} ${c.slug} (every ${c.timeout / 60}m, grace ${c.grace / 60}m, notify ${c.notify ?? "page"})` +
       (existing ? ` — now ${existing.status}` : ""),
   );
   if (dryRun) continue;

@@ -308,7 +308,8 @@ try {
       threw = true;
     }
     assert("deliver never throws on a network error", !threw);
-    const probe = await probeApi("https://api.example", boom);
+    const fast = { budgetMs: 0, sleep: async () => {} };
+    const probe = await probeApi("https://api.example", boom, fast);
     assert(
       "probeApi: network error → not ok",
       !probe.ok && /network down/.test(probe.detail),
@@ -319,6 +320,7 @@ try {
         new Response('{"status":"unavailable"}', {
           status: 503,
         })) as unknown as typeof fetch,
+      fast,
     );
     assert("probeApi: 503 → not ok", !r503.ok && /503/.test(r503.detail));
     const r200 = await probeApi(
@@ -329,6 +331,45 @@ try {
         })) as unknown as typeof fetch,
     );
     assert("probeApi: 200 → ok", r200.ok);
+
+    // Cold start: the first attempts time out, then the container is up. Must NOT page.
+    let calls = 0;
+    const coldStart = (async () => {
+      calls++;
+      if (calls < 4)
+        throw new Error("The operation was aborted due to timeout");
+      return new Response('{"status":"ok"}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const cold = await probeApi("https://api.example", coldStart, {
+      budgetMs: 60_000,
+      retryDelayMs: 5_000,
+      sleep: async () => {},
+    });
+    assert(
+      "probeApi: cold start (3 timeouts, then 200) → ok",
+      cold.ok && calls === 4 && /4 attempts/.test(cold.detail),
+      cold.detail,
+    );
+
+    // Real outage: never answers within the budget → not ok, and says how many tries.
+    let downCalls = 0;
+    const down = await probeApi(
+      "https://api.example",
+      (async () => {
+        downCalls++;
+        return new Response("unavailable", { status: 503 });
+      }) as unknown as typeof fetch,
+      {
+        budgetMs: 20,
+        retryDelayMs: 5,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      },
+    );
+    assert(
+      "probeApi: down for the whole budget → not ok after retries",
+      !down.ok && downCalls >= 2 && /attempts/.test(down.detail),
+      down.detail,
+    );
   }
 
   // ── recentPassFailures (DB) ──────────────────────────────────────────────────────────────────────
