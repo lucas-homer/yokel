@@ -222,6 +222,32 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
 }
 
+// The shape makeOcdId accepts for an FR document number (alphanumeric + dashes, no slash/space).
+const OCD_SAFE_FR_DOC_NUM = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+// An FR document number embedded in free text: 2026-21794, E9-12345, C1-2026-12345, 04-12345.
+const EMBEDDED_FR_DOC_NUM =
+  /(?:^|[^A-Za-z0-9-])((?:[A-Z][0-9]?-)?[0-9]{2,4}-[0-9]{3,6})(?![A-Za-z0-9-])/;
+
+/**
+ * Regs.gov's `frDocNum` is free text that agencies fill in by hand. Almost always it is a clean FR
+ * document number, and then this returns it UNCHANGED (so every existing ocd_id stays exactly as it
+ * was). A handful of documents carry something makeOcdId rejects — "N/A", a trailing space, two numbers
+ * in one field — and before this fix those threw on every fetch and sat in the dead-letter ledger
+ * forever (12 live CMS/DEA/NOAA/TTB/NIST documents, Dec 2026), so they were never ingested.
+ *
+ * Rule: keep an OCD-safe value as-is; otherwise trim; otherwise take the FIRST embedded FR document
+ * number; otherwise treat it as absent (null) so the observation falls back to regs:{objectId}.
+ */
+export function normalizeFrDocNum(v: unknown): string | null {
+  const s = str(v);
+  if (s === null) return null;
+  if (OCD_SAFE_FR_DOC_NUM.test(s)) return s;
+  const trimmed = s.trim();
+  if (OCD_SAFE_FR_DOC_NUM.test(trimmed)) return trimmed;
+  const m = EMBEDDED_FR_DOC_NUM.exec(trimmed);
+  return m ? m[1]! : null;
+}
+
 /**
  * Derive the notice-type flags from a raw Regs.gov v4 document. The keyword haystack is
  * title + documentType; is_withdrawal additionally OR's the AUTHORITATIVE operational `withdrawn=true`
@@ -267,7 +293,7 @@ export function parseRegsObservation(raw: unknown): ObservationCandidate {
     throw new Error("parseRegsObservation: document has no id (documentId)");
 
   const attrs = doc.attributes ?? {};
-  const frDocNum = str(attrs.frDocNum);
+  const frDocNum = normalizeFrDocNum(attrs.frDocNum);
   const regsObjectId = str(attrs.objectId);
   if (!frDocNum && !regsObjectId)
     throw new Error(

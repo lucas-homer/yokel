@@ -124,22 +124,44 @@ export async function clearDeadLetter(
 /**
  * The dead-lettered docs DUE for a slow-drain retry: dead_lettered_at is set AND we have not re-attempted
  * them recently. The throttle uses the SAME coalesce-to-eligible idiom as the regs_poll_watch re-poll
- * sweep: coalesce(last_retry_at, dead_lettered_at) < retryStaleBefore — a never-retried dead-letter
+ * sweep: coalesce(last_retry_at, dead_lettered_at) < now - staleAfter — a never-retried dead-letter
  * coalesces to its dead_lettered_at (so it becomes due once dead_lettered_at is older than the cutoff),
  * and after each retry attempt last_retry_at advances, so it is not re-attempted again until it goes
  * stale again. This keeps the drain SLOW (it must never become a hot retry loop).
+ *
+ * EXPONENTIAL BACKOFF (Dec 2026): most dead-letters are PERMANENT (a withdrawn doc that now 404s, or a
+ * payload our contract rejects until the code changes), so a flat 6h cadence re-fetched ~80 hopeless
+ * docs 4x a day forever (~320 wasted regs requests/day). With `maxStaleAfterMs` set, a doc's wait doubles
+ * with every failed retry past the dead-letter threshold — staleAfter * 2^(attempts - threshold) — capped
+ * at maxStaleAfterMs. The cap stays short enough (24h by default in the pollers) that a parser fix
+ * shipped in a deploy still drains its dead-letters within a day. Without maxStaleAfterMs (or with it
+ * equal to staleAfterMs) the cadence is flat, exactly as before.
  */
 export async function selectDeadLetteredForRetry(
   sql: Sql,
   source: string,
-  retryStaleBefore: Date,
+  opts: {
+    now: Date;
+    staleAfterMs: number;
+    maxStaleAfterMs?: number;
+    threshold?: number;
+  },
 ): Promise<{ document_key: string }[]> {
+  const base = opts.staleAfterMs;
+  const cap = Math.max(base, opts.maxStaleAfterMs ?? base);
+  const threshold = opts.threshold ?? 0;
+  // The exponent is clamped (0..30) so power() can never overflow; least() then applies the cap.
   return sql<{ document_key: string }[]>`
     select document_key
     from poll_dead_letter
     where source = ${source}
       and dead_lettered_at is not null
-      and coalesce(last_retry_at, dead_lettered_at) < ${retryStaleBefore.toISOString()}
+      and coalesce(last_retry_at, dead_lettered_at)
+        < ${opts.now.toISOString()}::timestamptz
+          - make_interval(secs => least(
+              ${base}::float8 * power(2::float8, least(greatest(attempts - ${threshold}::int, 0), 30)),
+              ${cap}::float8
+            ) / 1000.0)
     order by document_key
   `;
 }

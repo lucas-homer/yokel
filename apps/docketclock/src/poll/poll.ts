@@ -137,6 +137,8 @@ export interface PollOptions {
   initialLookbackMs?: number;
   maxFailAttempts?: number;
   deadLetterRetryStaleAfterMs?: number;
+  /** Backoff cap for the dead-letter drain: each failed retry doubles the wait, up to this. */
+  deadLetterRetryMaxStaleAfterMs?: number;
   /** Max seen-open windows re-polled per cycle (default regsMaxRepolls() / env REGS_MAX_REPOLLS_PER_CYCLE). */
   maxRepollsPerCycle?: number;
   /** Wall-clock cap on the re-poll loop (default REGS_REPOLL_TIME_BUDGET_MS); the rest is deferred. */
@@ -195,6 +197,9 @@ const DEFAULTS = {
   // #21: a dead-lettered doc is re-attempted by the drain sweep at most this often — a SLOW cadence so a
   // perma-failing doc cannot become a hot retry loop, while a recovered doc still self-heals within ~6h.
   deadLetterRetryStaleAfterMs: 6 * 3_600_000,
+  // Each failed drain retry doubles the wait (6h → 12h → 24h), capped here: most dead-letters are
+  // permanent (404 withdrawn docs), and 24h still lets a parser fix drain them within a day.
+  deadLetterRetryMaxStaleAfterMs: 24 * 3_600_000,
   repollTimeBudgetMs: REGS_REPOLL_TIME_BUDGET_MS,
 };
 
@@ -496,11 +501,12 @@ export async function pollRegsOnce(
   // fixed recovers here (cleared + counted); one still broken bumps last_retry_at (and attempts) so it is
   // not re-attempted until it goes stale again — the throttle makes this a SLOW drain, never a hot loop.
   // Per-doc try/catch isolation, exactly like the passes above.
-  const dlRetry = await selectDeadLetteredForRetry(
-    sql,
-    SOURCE,
-    new Date(now.getTime() - o.deadLetterRetryStaleAfterMs),
-  );
+  const dlRetry = await selectDeadLetteredForRetry(sql, SOURCE, {
+    now,
+    staleAfterMs: o.deadLetterRetryStaleAfterMs,
+    maxStaleAfterMs: o.deadLetterRetryMaxStaleAfterMs,
+    threshold: o.maxFailAttempts,
+  });
   for (const dl of dlRetry) {
     summary.deadLetterRetried++;
     try {

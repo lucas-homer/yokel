@@ -27,6 +27,7 @@ import {
   formatEastern,
   dedupeByDocumentId,
   regsListUrl,
+  normalizeFrDocNum,
 } from "../src/sources/regulations-gov.js";
 import { payloadHash } from "../src/sources/payload.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -120,6 +121,60 @@ assert(
     "ocd-participation-window/federal/regs:0900abcd",
   parseRegsObservation(noFr).ocd_id,
 );
+// ── frDocNum normalization: hand-typed values makeOcdId used to reject (dead-lettered forever) ─────
+{
+  const cases: [unknown, string | null][] = [
+    ["2026-21794", "2026-21794"], // clean: UNCHANGED (every existing ocd_id stays the same)
+    ["E9-12345", "E9-12345"],
+    ["C1-2026-12345", "C1-2026-12345"],
+    ["2026-21794 ", "2026-21794"], // trailing space
+    [" 2026-21794\n", "2026-21794"],
+    ["2026-21794, 2026-21795", "2026-21794"], // two numbers in one field → the first
+    ["FR Doc. 2026-21794", "2026-21794"],
+    ["2026-21794 (corrected)", "2026-21794"],
+    ["N/A", null], // no FR number at all → absent → regs:{objectId}
+    ["n/a ", null],
+    ["", null],
+    [null, null],
+    [42, null],
+  ];
+  for (const [input, want] of cases) {
+    const got = normalizeFrDocNum(input);
+    assert(
+      `normalizeFrDocNum(${JSON.stringify(input)}) → ${JSON.stringify(want)}`,
+      got === want,
+      JSON.stringify(got),
+    );
+  }
+  const na = parseRegsObservation({
+    data: {
+      id: "CMS-2026-0001-0001",
+      attributes: { objectId: "09000abc", frDocNum: "N/A", title: "Notice" },
+    },
+  });
+  assert(
+    "frDocNum 'N/A' no longer throws: falls back to regs:{objectId}, fr_document_number null",
+    na.ocd_id === "ocd-participation-window/federal/regs:09000abc" &&
+      na.fr_document_number === null,
+    `${na.ocd_id} / ${na.fr_document_number}`,
+  );
+  const spaced = parseRegsObservation({
+    data: {
+      id: "DEA-2026-0001-0001",
+      attributes: {
+        objectId: "09000abd",
+        frDocNum: "2026-21794 ",
+        title: "Notice",
+      },
+    },
+  });
+  assert(
+    "frDocNum with a trailing space joins its FR counterpart's ocd_id",
+    spaced.ocd_id === "ocd-participation-window/federal/2026-21794" &&
+      spaced.fr_document_number === "2026-21794",
+    `${spaced.ocd_id} / ${spaced.fr_document_number}`,
+  );
+}
 await rejects(
   "throws when neither frDocNum nor objectId present",
   () =>
