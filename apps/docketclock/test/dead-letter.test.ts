@@ -238,8 +238,8 @@ try {
     const brKey = "DOC-BOUNDED";
     await recordFailure(sql, REGS, brKey, "boom", longAgo, 99); // threshold 99 → never dead-lettered
 
-    const cutoff = new Date(NOW.getTime() - 6 * 3_600_000); // due if dead-lettered > 6h ago
-    const due = await selectDeadLetteredForRetry(sql, REGS, cutoff);
+    const flat = { now: NOW, staleAfterMs: 6 * 3_600_000 }; // due if dead-lettered > 6h ago
+    const due = await selectDeadLetteredForRetry(sql, REGS, flat);
     const dueKeys = new Set(due.map((r) => r.document_key));
     assert(
       "selectDeadLetteredForRetry: a doc dead-lettered LONG ago (> cutoff) IS due",
@@ -259,7 +259,7 @@ try {
 
     // markRetryAttempt advances last_retry_at → the once-due doc is no longer due (coalesce uses last_retry_at).
     await markRetryAttempt(sql, REGS, oldKey, NOW, "still broken");
-    const due2 = await selectDeadLetteredForRetry(sql, REGS, cutoff);
+    const due2 = await selectDeadLetteredForRetry(sql, REGS, flat);
     assert(
       "markRetryAttempt: a re-attempted doc is NO LONGER due (last_retry_at advanced past the cutoff)",
       !due2.some((r) => r.document_key === oldKey),
@@ -272,6 +272,62 @@ try {
       "markRetryAttempt: a failed retry bumps attempts (was 1 → 2)",
       bumped!.attempts === 2,
       String(bumped!.attempts),
+    );
+  }
+
+  // ── selectDeadLetteredForRetry: exponential backoff, capped ────────────────────────────────────────
+  {
+    await sql`delete from poll_dead_letter`;
+    const H = 3_600_000;
+    const threshold = 5;
+    const backoff = {
+      now: NOW,
+      staleAfterMs: 6 * H,
+      maxStaleAfterMs: 24 * H,
+      threshold,
+    };
+    // Seed rows directly: attempts drives the backoff exponent (attempts - threshold).
+    const seed = async (
+      key: string,
+      attempts: number,
+      lastRetryHoursAgo: number,
+    ) => {
+      const at = new Date(NOW.getTime() - lastRetryHoursAgo * H).toISOString();
+      await sql`
+        insert into poll_dead_letter
+          (source, document_key, attempts, first_failed_at, last_failed_at, dead_lettered_at, last_retry_at, updated_at)
+        values (${REGS}, ${key}, ${attempts}, ${at}, ${at}, ${at}, ${at}, now())
+      `;
+    };
+    await seed("AT-THRESHOLD-7H", 5, 7); // 0 failed retries → 6h wait → due
+    await seed("ONE-RETRY-7H", 6, 7); // 1 failed retry → 12h wait → NOT due
+    await seed("ONE-RETRY-13H", 6, 13); // → due
+    await seed("TWO-RETRIES-23H", 7, 23); // 2 → 24h wait → NOT due
+    await seed("MANY-RETRIES-23H", 600, 23); // capped at 24h (no overflow) → NOT due
+    await seed("MANY-RETRIES-25H", 600, 25); // capped at 24h → due
+    const due = new Set(
+      (await selectDeadLetteredForRetry(sql, REGS, backoff)).map(
+        (r) => r.document_key,
+      ),
+    );
+    const want = new Set([
+      "AT-THRESHOLD-7H",
+      "ONE-RETRY-13H",
+      "MANY-RETRIES-25H",
+    ]);
+    assert(
+      "backoff: wait doubles per failed retry past the threshold, capped at maxStaleAfterMs",
+      due.size === want.size && [...want].every((k) => due.has(k)),
+      [...due].sort().join(","),
+    );
+    const flatDue = await selectDeadLetteredForRetry(sql, REGS, {
+      now: NOW,
+      staleAfterMs: 6 * H,
+    });
+    assert(
+      "no maxStaleAfterMs → flat cadence (every row stale > 6h is due), as before",
+      flatDue.length === 6,
+      String(flatDue.length),
     );
   }
 
