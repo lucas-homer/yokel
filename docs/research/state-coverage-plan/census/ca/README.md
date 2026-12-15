@@ -1,0 +1,72 @@
+# California development set (v0, agent draft)
+
+This is the development set from [ADR 0020](../../../../decisions/0020-california-eval-first-pilot.md):
+twelve consecutive weekly issues of the California Regulatory Notice Register, 39-Z (September 25,
+2026) through 50-Z (December 11, 2026), labelled in full. Extractors may be tuned against it. The
+sealed set (about 100 notices from another year) is separate and not yet built.
+
+**Status: agent draft, not human-adjudicated.** Every record has `label_status: "agent_draft"`.
+Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
+promotes records to `adjudicated`.
+
+## Files
+
+- `manifest.md` and `manifest.sha256`: the 12 issues, their source URLs, page counts and hashes.
+- `labels-dev-v0.jsonl`: one record per item in each issue's table of contents (110 records).
+
+## What was labelled
+
+Every item listed in each issue's table of contents is a record, including items that are not
+comment periods. This lets discovery recall be scored, not only field accuracy.
+
+| Kind | Count | In v1 scope |
+| --- | ---: | --- |
+| `proposed_action` | 79 | yes |
+| `proposed_action_misfiled` (DDS notice printed under General Public Interest) | 1 | yes |
+| `duplicate_listing` (the same DDS notice republished the next week) | 1 | yes, but not a new opportunity |
+| `lifecycle_extension`, `lifecycle_correction` | 3 | yes, except the Nipomo meeting-date correction |
+| `decision_not_to_proceed` | 5 | yes (withdrawals) |
+| `petition_hearing` | 1 | yes, borderline |
+| CESA, Prop 65, settlement, meeting notices | 20 | no; kept for discovery accounting |
+
+The cross-check found every "Notice File Number" printed in the 12 issues in the labels.
+
+## Record fields
+
+- `comment`: `start` and `close` (ISO dates), `close_time` (local wall time as printed, such as
+  `17:00` or `end of day`), `close_condition` (such as "received or postmarked"), and the literal
+  `wording` with its register `page`.
+- `hearing.status`: `scheduled` (with `sessions`), `on_request` (with the request rule or explicit
+  date) or `unverified`.
+- `flags`: the hard cases below. `note`: why a label differs from the literal text, if it does.
+
+Times are California local time. No label converts them to UTC. The issues state "Pacific Time"
+once or twice, and once "Pacific Standard Time (PST)".
+
+## Hard cases worth keeping in the scoring
+
+- **Typos in printed dates:** a comment close printed as January 18, **2026** in a December 2026
+  notice (49-Z, CTC); hearing dates printed with 2026 for February 2027 (47-Z, Fish and Game) and
+  January 2027 (49-Z, Energy Commission); "Thursday, December 14, 2026", a Monday (44-Z, CARB). A
+  correct extractor either fixes them with a flag or returns `conflicting`. Copying the printed
+  value is a wrong end date.
+- **Lifecycle notices:** a correction of a close from December 11, 2027 to December 11, 2026
+  (39-Z); an extension from November 2 to November 5 that also adds a hearing (44-Z, DPR); partial
+  and full decisions not to proceed.
+- **Identity:** two notices in 46-Z share the truncated number "Z2026-11"; the DDS notice appears
+  twice; one number lacks the "Z" prefix; a CDPH withdrawal cites itself and names two subjects.
+- **Deadline shape:** closes before noon (Fish and Game), at midnight, "end of day", "47 days
+  after publication", in parentheses, split across a page break, different for mail and email,
+  or extended to "the conclusion of the public hearing, if requested". Six hearings fall after
+  the comment close, and one SAB close (October 19) is below the 45-day minimum.
+- **Multi-session hearings:** a county-by-county hearing table (45-Z, OSFM; not itemized in v0)
+  and Fish and Game's two-meeting pattern.
+
+## Known gaps in v0
+
+- 15 proposed actions have `hearing.status: "unverified"`: no scheduled hearing was found, but the
+  "not scheduled, on request" wording was not confirmed.
+- The OSFM county hearing table is summarized, not itemized.
+- Labels came from native text (`pdftotext`) read by an agent, with page checks. The same text
+  layer is one of the extraction arms, so a human check against the PDF pages matters most for
+  the flagged records.
