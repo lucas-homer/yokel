@@ -21,9 +21,11 @@
  * server 401s every data request and warns at startup (a misconfigured deploy must never serve open).
  * /healthz, /openapi.json and the swagger machinery are PUBLIC.
  *
- * DEFERRED (note, do NOT build here): webhooks/outbox, watchlist CRUD, GET /accuracy, RSS/ICS/CSV, FTS
- * ?q= search, MCP, and the `agency` window filter (no agency column — a reconcile-time projection
- * follow-up, not a docket-prefix hack). See queries.ts + the PR.
+ * SUBJECT + SEARCH (0016): window list items and the detail carry a `subject` block (title, abstract,
+ * agencies, agency ids, topics, CFR parts) beside the frozen contract fields, and GET /v1/windows takes
+ * `q` (full-text, relevance-ordered), `agency` and `topic`. See queries.ts + migrations/0016.
+ *
+ * DEFERRED (note, do NOT build here): webhooks/outbox, watchlist CRUD, GET /accuracy, RSS/ICS/CSV, MCP.
  */
 import { randomUUID } from "node:crypto";
 import fastifySwagger from "@fastify/swagger";
@@ -92,13 +94,31 @@ function apiKeysFromEnv(): string[] {
 // The window DETAIL shape composes the FROZEN ParticipationWindow with its observations — built in the
 // API layer by EXTENDING the contract schema (never modifying the contract). ParticipationWindow is a
 // ZodEffects (superRefine), so reach through `.innerType()` to .extend(), then carry the field forward.
-const WindowDetail = (
-  ParticipationWindow as unknown as z.ZodEffects<z.ZodObject<z.ZodRawShape>>
-)
-  .innerType()
-  .extend({ observations: z.array(Observation) });
+// `subject` (0016) rides beside the contract fields the same way: an API-layer extension, not a contract
+// change. null = no stored FR / Regs.gov payload carried subject data for this window.
+const WindowSubjectSchema = z
+  .object({
+    title: z.string().nullable(),
+    abstract: z.string().nullable(),
+    agencies: z.array(z.string()),
+    agency_ids: z.array(z.string()),
+    topics: z.array(z.string()),
+    cfr_parts: z.array(z.string()),
+  })
+  .nullable();
 
-const WindowListResponse = apiListEnvelope(ParticipationWindow);
+const WindowBase = (
+  ParticipationWindow as unknown as z.ZodEffects<z.ZodObject<z.ZodRawShape>>
+).innerType();
+
+const WindowListItem = WindowBase.extend({ subject: WindowSubjectSchema });
+
+const WindowDetail = WindowBase.extend({
+  subject: WindowSubjectSchema,
+  observations: z.array(Observation),
+});
+
+const WindowListResponse = apiListEnvelope(WindowListItem);
 const WindowDetailResponse = apiItemEnvelope(WindowDetail);
 const ConflictListResponse = apiListEnvelope(ConflictRecord);
 
@@ -137,6 +157,13 @@ const WindowListQuery = z.object({
   // clean 400 at the validator, so an Invalid Date can never be interpolated into the timestamptz bind.
   closes_before: z.coerce.date().optional(),
   closes_after: z.coerce.date().optional(),
+  // Full-text search over title / topics / agencies / CFR parts / abstract (Postgres websearch syntax:
+  // `water`, `"drinking water"`, `pfas or pfoa`, `water -navigation`). Results come back best match first.
+  q: z.string().max(500).optional(),
+  // Exact (case-insensitive) agency name ("Environmental Protection Agency") or Regs.gov id ("EPA").
+  agency: z.string().max(200).optional(),
+  // Exact (case-insensitive) FR / Regs.gov topic term ("Water pollution control").
+  topic: z.string().max(200).optional(),
   limit: PageLimit,
   offset: PageOffset,
 });
@@ -377,6 +404,9 @@ export function buildServer(
           docketId: q.docket_id,
           closesBefore: q.closes_before?.toISOString(),
           closesAfter: q.closes_after?.toISOString(),
+          q: q.q,
+          agency: q.agency,
+          topic: q.topic,
           limit: q.limit,
           offset: q.offset,
         });
