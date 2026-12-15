@@ -90,8 +90,11 @@ export function opportunitiesUrl(p: {
     q.set("postedFrom", toSamDate(p.from));
     q.set("postedTo", toSamDate(p.to));
   } else {
-    q.set("postedFrom", toSamDate(addDays(p.to, -364)));
-    q.set("postedTo", toSamDate(p.to));
+    // Notices still open were POSTED in the past: the posted window is the year before the deadline
+    // window opens (from), not the year before it closes. (Dec 2026 bug: anchoring on `to` made the
+    // posted window [today, today+364], so the backfill saw only notices posted that day.)
+    q.set("postedFrom", toSamDate(addDays(p.from, -364)));
+    q.set("postedTo", toSamDate(p.from));
     q.set("rdlfrom", toSamDate(p.from));
     q.set("rdlto", toSamDate(p.to));
   }
