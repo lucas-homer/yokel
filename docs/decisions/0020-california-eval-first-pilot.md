@@ -43,8 +43,14 @@ eval-driven extractor.
 
 Everything else in ADR 0013 and the plan stands: versioned contract additions with federal
 behaviour unchanged, the deny-by-default release boundary, and the live acceptance interval before
-any California data reaches a public surface. The second state (OR or WA) is chosen after
-California's eval results.
+any California data reaches a public surface.
+
+**State order (Lucas, 2026-12-15): California, then Washington, then Connecticut.** All three count
+against ADR 0013's limit of 4, leaving one slot. WA and CT are already research candidates; each
+starts once the previous state holds up against its eval set, and each runs the same eval-first
+process so scores compare across states. The plan requires at least one selected state to meet the
+hard-state bar. California's weekly PDF register, with no structured feed, is proposed as that
+state; if a reviewer disagrees, the fourth slot goes to MA or TN.
 
 ## Consequences
 
