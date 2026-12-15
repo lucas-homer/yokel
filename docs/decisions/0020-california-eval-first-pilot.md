@@ -48,9 +48,11 @@ any California data reaches a public surface.
 **State order (Lucas, 2026-12-15): California, then Washington, then Connecticut.** All three count
 against ADR 0013's limit of 4, leaving one slot. WA and CT are already research candidates; each
 starts once the previous state holds up against its eval set, and each runs the same eval-first
-process so scores compare across states. The plan requires at least one selected state to meet the
-hard-state bar. California's weekly PDF register, with no structured feed, is proposed as that
-state; if a reviewer disagrees, the fourth slot goes to MA or TN.
+process so scores compare across states. **The plan's hard-state requirement is waived for this pilot.** DocketClock is a lab for building
+AI extraction as much as a coverage product, and the hard candidates (MA, TN) carry access and
+completeness problems that are not extraction problems. The pilot proves the eval-driven approach
+on CA, WA and CT first. The fourth slot stays open, and a hard state is reconsidered only after
+those three pass their gates.
 
 ## Consequences
 
