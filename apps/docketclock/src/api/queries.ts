@@ -15,11 +15,14 @@
  * resolved_close_utc / fetched_at / detected_at); jsonb columns (docket_id, conflict_flags, tags,
  * provenance, change_history, current_observation_ids, raw) come back already parsed by postgres.js.
  *
- * NOT built here (DEFERRED — see the build task / PR): the `agency` window filter (participation_windows
- * has no agency column; agency would need a reconcile-time projection off the FR payload — a follow-up,
- * not a docket-prefix hack), tags filtering, FTS `?q=`, GET /accuracy. Only filters backed by real
- * columns are implemented: confidence / status / docket_id / closes_before / closes_after for windows,
- * ocd_id for conflicts.
+ * SUBJECT (0016): each window is LEFT JOINed to window_subjects — the title / abstract / agencies /
+ * topics / CFR parts projected in-database from the stored FR + Regs.gov payloads — and returned as a
+ * `subject` block beside the contract object (null when no payload carried one). That table also backs
+ * the `q` full-text filter (Postgres websearch syntax, english stemming; results ordered by rank) and the
+ * exact-match `agency` / `topic` filters.
+ *
+ * NOT built here (DEFERRED): tags filtering, GET /accuracy. Filters implemented: confidence / status /
+ * docket_id / closes_before / closes_after / q / agency / topic for windows, ocd_id for conflicts.
  */
 import {
   ConflictRecord,
@@ -65,6 +68,17 @@ export interface WindowFilters {
   closesBefore?: Date | string;
   /** resolved_close_utc > this instant (NULL closes are excluded from a closes_* filter). */
   closesAfter?: Date | string;
+  /**
+   * Full-text search over the window's subject (title + topics weighted highest, then agencies / CFR
+   * parts / FR toc subject, then abstract). Postgres websearch syntax: `water`, `"drinking water"`,
+   * `water -navigation`, `pfas or pfoa`. When set, results are ordered by relevance, best first.
+   */
+  q?: string;
+  /** Agency: case-insensitive exact match on an FR agency name ("Environmental Protection Agency") or a
+   *  Regs.gov agency id ("EPA"). */
+  agency?: string;
+  /** Topic: case-insensitive exact match on one FR / Regs.gov CFR index term ("Water pollution control"). */
+  topic?: string;
   limit?: number;
   offset?: number;
 }
@@ -91,6 +105,49 @@ interface WindowRow {
   current_observation_ids: string[];
   provenance: unknown;
   change_history: unknown[];
+}
+
+/**
+ * What a window is about (0016 window_subjects). Not part of the frozen @yokel/contracts window shape:
+ * the API carries it beside the contract object (see server.ts WindowListItem).
+ */
+export interface WindowSubject {
+  title: string | null;
+  abstract: string | null;
+  /** FR agency display names, e.g. "Environmental Protection Agency". */
+  agencies: string[];
+  /** Regs.gov agency ids, e.g. "EPA". */
+  agency_ids: string[];
+  /** FR CFR index terms ∪ Regs.gov topics, e.g. "Water pollution control". */
+  topics: string[];
+  /** Normalised "<title> CFR <part>", e.g. "40 CFR 131". */
+  cfr_parts: string[];
+}
+
+export type WindowWithSubject = ParticipationWindow & {
+  subject: WindowSubject | null;
+};
+
+interface SubjectCols {
+  s_ocd_id: string | null;
+  s_title: string | null;
+  s_abstract: string | null;
+  s_agencies: string[] | null;
+  s_agency_ids: string[] | null;
+  s_topics: string[] | null;
+  s_cfr_parts: string[] | null;
+}
+
+function toSubject(r: SubjectCols): WindowSubject | null {
+  if (r.s_ocd_id === null) return null;
+  return {
+    title: r.s_title,
+    abstract: r.s_abstract,
+    agencies: r.s_agencies ?? [],
+    agency_ids: r.s_agency_ids ?? [],
+    topics: r.s_topics ?? [],
+    cfr_parts: r.s_cfr_parts ?? [],
+  };
 }
 
 /** Map a participation_windows DB row to the contract shape, then PARSE it (fail loud on a mapping bug). */
@@ -124,19 +181,33 @@ function toWindow(r: WindowRow): ParticipationWindow {
   });
 }
 
+/** The window columns (qualified: window_subjects also has ocd_id / derived_at) + the subject columns. */
+function windowSelect(sql: Sql) {
+  return sql`
+    w.ocd_id, w.fr_document_number, w.regs_document_id, w.regs_object_id, w.docket_id, w.rin,
+    w.window_type, w.resolved_close_utc, w.resolved_close_display,
+    w.raw_fr_close_date, w.raw_regs_close_datetime,
+    w.confidence, w.conflict_flags, w.status, w.submission_url, w.govinfo_url, w.tags,
+    w.version, w.current_observation_ids, w.provenance, w.change_history,
+    s.ocd_id as s_ocd_id, s.title as s_title, s.abstract as s_abstract, s.agencies as s_agencies,
+    s.agency_ids as s_agency_ids, s.topics as s_topics, s.cfr_parts as s_cfr_parts
+  `;
+}
+
 /**
  * listWindows — paginated, filterable window list + total count for the SAME filter (page-independent).
  *
  * Order: resolved_close_utc asc NULLS LAST, then ocd_id — a stable total order so paging never drops or
  * repeats a row (two windows with the same close, or two NULL-close windows, still page deterministically
- * by ocd_id). The filter predicates are composed once and reused for the count, so `total` reflects the
- * filtered-but-unpaged set (what the Pagination contract promises a client for computing remaining pages).
+ * by ocd_id). With `q`, relevance (ts_rank_cd) comes first and that order breaks ties. The filter
+ * predicates are composed once and reused for the count, so `total` reflects the filtered-but-unpaged
+ * set (what the Pagination contract promises a client for computing remaining pages).
  */
 export async function listWindows(
   sql: Sql,
   filters: WindowFilters = {},
 ): Promise<{
-  rows: ParticipationWindow[];
+  rows: WindowWithSubject[];
   total: number;
   limit: number;
   offset: number;
@@ -148,20 +219,31 @@ export async function listWindows(
   // sql`` interpolation; an empty fragment (sql``) is a no-op so the base query stays valid.
   const conds = [];
   if (filters.confidence !== undefined)
-    conds.push(sql`confidence = ${filters.confidence}`);
-  if (filters.status !== undefined) conds.push(sql`status = ${filters.status}`);
+    conds.push(sql`w.confidence = ${filters.confidence}`);
+  if (filters.status !== undefined)
+    conds.push(sql`w.status = ${filters.status}`);
   if (filters.docketId !== undefined)
     // jsonb containment: the docket_id array contains the requested id.
-    conds.push(sql`docket_id @> ${sql.json([filters.docketId])}`);
+    conds.push(sql`w.docket_id @> ${sql.json([filters.docketId])}`);
   if (filters.closesBefore !== undefined)
     // NULL closes are excluded from a closes_* filter (a NULL `<` comparison is already NULL/false, so
     // the IS NOT NULL guard is belt-and-braces + documents the intent).
     conds.push(
-      sql`resolved_close_utc is not null and resolved_close_utc < ${filters.closesBefore}`,
+      sql`w.resolved_close_utc is not null and w.resolved_close_utc < ${filters.closesBefore}`,
     );
   if (filters.closesAfter !== undefined)
     conds.push(
-      sql`resolved_close_utc is not null and resolved_close_utc > ${filters.closesAfter}`,
+      sql`w.resolved_close_utc is not null and w.resolved_close_utc > ${filters.closesAfter}`,
+    );
+  const q = filters.q?.trim();
+  if (q) conds.push(sql`s.search_tsv @@ websearch_to_tsquery('english', ${q})`);
+  if (filters.agency !== undefined)
+    conds.push(
+      sql`exists (select 1 from unnest(s.agencies || s.agency_ids) a where lower(a) = lower(${filters.agency}))`,
+    );
+  if (filters.topic !== undefined)
+    conds.push(
+      sql`exists (select 1 from unnest(s.topics) t where lower(t) = lower(${filters.topic}))`,
     );
 
   let where = sql``;
@@ -169,45 +251,53 @@ export async function listWindows(
     where = i === 0 ? sql`where ${c}` : sql`${where} and ${c}`;
   });
 
+  const from = sql`
+    from participation_windows w
+    left join window_subjects s on s.ocd_id = w.ocd_id
+  `;
+
   const [countRow] = await sql<{ count: string }[]>`
-    select count(*)::text as count from participation_windows ${where}
+    select count(*)::text as count ${from} ${where}
   `;
   const total = Number(countRow!.count);
 
-  const rows = await sql<WindowRow[]>`
-    select ocd_id, fr_document_number, regs_document_id, regs_object_id, docket_id, rin,
-           window_type, resolved_close_utc, resolved_close_display,
-           raw_fr_close_date, raw_regs_close_datetime,
-           confidence, conflict_flags, status, submission_url, govinfo_url, tags,
-           version, current_observation_ids, provenance, change_history
-    from participation_windows
+  const order = q
+    ? sql`order by ts_rank_cd(s.search_tsv, websearch_to_tsquery('english', ${q})) desc,
+                   w.resolved_close_utc asc nulls last, w.ocd_id asc`
+    : sql`order by w.resolved_close_utc asc nulls last, w.ocd_id asc`;
+
+  const rows = await sql<(WindowRow & SubjectCols)[]>`
+    select ${windowSelect(sql)}
+    ${from}
     ${where}
-    order by resolved_close_utc asc nulls last, ocd_id asc
+    ${order}
     limit ${limit} offset ${offset}
   `;
 
   // limit/offset are the EFFECTIVE (clamped) values actually applied — the route stamps THESE into the
   // Pagination block so a client computing ceil(total/limit) sees the honest page the server served (a
   // requested limit=10000 reports 200, not 10000), and a negative input can never reach the contract.
-  return { rows: rows.map(toWindow), total, limit, offset };
+  return {
+    rows: rows.map((r) => ({ ...toWindow(r), subject: toSubject(r) })),
+    total,
+    limit,
+    offset,
+  };
 }
 
-/** getWindow — one window by ocd_id (the exact public key), contract-parsed, or null if absent. */
+/** getWindow — one window by ocd_id (the exact public key), contract-parsed + its subject, or null. */
 export async function getWindow(
   sql: Sql,
   ocdId: string,
-): Promise<ParticipationWindow | null> {
-  const rows = await sql<WindowRow[]>`
-    select ocd_id, fr_document_number, regs_document_id, regs_object_id, docket_id, rin,
-           window_type, resolved_close_utc, resolved_close_display,
-           raw_fr_close_date, raw_regs_close_datetime,
-           confidence, conflict_flags, status, submission_url, govinfo_url, tags,
-           version, current_observation_ids, provenance, change_history
-    from participation_windows
-    where ocd_id = ${ocdId}
+): Promise<WindowWithSubject | null> {
+  const rows = await sql<(WindowRow & SubjectCols)[]>`
+    select ${windowSelect(sql)}
+    from participation_windows w
+    left join window_subjects s on s.ocd_id = w.ocd_id
+    where w.ocd_id = ${ocdId}
   `;
   const r = rows[0];
-  return r ? toWindow(r) : null;
+  return r ? { ...toWindow(r), subject: toSubject(r) } : null;
 }
 
 interface ObservationRow {
