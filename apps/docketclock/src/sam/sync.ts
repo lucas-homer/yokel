@@ -59,6 +59,8 @@ export interface SamSyncSummary {
   deadlinesChanged: number;
   fhBackfillDone: boolean;
   opportunitiesBackfillDone: boolean;
+  /** SAM's reported totalRecords on the last opportunities page this pass (diagnostic) */
+  opportunitiesReportedTotal: number | null;
 }
 
 export interface SamSyncDeps {
@@ -387,6 +389,8 @@ interface SourceRun {
   deadlinesChanged: number;
   budgetExhausted: boolean;
   backfillDone: boolean;
+  /** the total SAM reported on the last page (diagnostic only) */
+  lastTotal: number | null;
 }
 
 async function runSource(
@@ -403,6 +407,7 @@ async function runSource(
     deadlinesChanged: 0,
     budgetExhausted: false,
     backfillDone: false,
+    lastTotal: null,
   };
   // SAM dates are Eastern calendar days.
   const today = easternCalendarDate(now);
@@ -466,8 +471,12 @@ async function runSource(
         if (r.deadlineChanged) run.deadlinesChanged++;
       }
       const offset = current.page_offset + items.length;
-      const done =
-        items.length < spec.pageSize || (total !== null && offset >= total);
+      // Only a SHORT page ends a window. SAM's reported total is not trusted for this: on 2026-12-15/16
+      // two opportunities backfills stopped after one full 1,000-row page because the total said so,
+      // while far more open notices exist. A full page always asks for the next one (at worst one
+      // extra request that comes back empty).
+      run.lastTotal = total;
+      const done = items.length < spec.pageSize;
       const s: SyncState = done
         ? {
             phase: "delta",
@@ -509,6 +518,7 @@ export async function samSyncOnce(
     deadlinesChanged: 0,
     fhBackfillDone: false,
     opportunitiesBackfillDone: false,
+    opportunitiesReportedTotal: null,
   };
   if (!apiKey) return summary;
   const get = deps.get ?? samGetJson;
@@ -539,6 +549,7 @@ export async function samSyncOnce(
   summary.opportunitiesInserted = opp.inserted;
   summary.deadlinesChanged = opp.deadlinesChanged;
   summary.opportunitiesBackfillDone = opp.backfillDone;
+  summary.opportunitiesReportedTotal = opp.lastTotal;
   summary.budgetExhausted = opp.budgetExhausted;
   return summary;
 }
