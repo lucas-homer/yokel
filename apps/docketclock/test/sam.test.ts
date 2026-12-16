@@ -112,6 +112,12 @@ function assert(name: string, cond: boolean, detail = "") {
     "deadline query sends rdlfrom/rdlto and a posted window",
     /rdlfrom=11%2F25%2F2026/.test(url) && /postedFrom=/.test(url),
   );
+  assert(
+    "deadline query's posted window is the year BEFORE the deadline window opens (not after)",
+    /postedFrom=11%2F26%2F2025/.test(url) &&
+      /postedTo=11%2F25%2F2026/.test(url),
+    url,
+  );
   assert("redactKey strips the key", !redactKey(url).includes("SECRET"));
   const e = new SamRequestError(`GET ${url} -> 403 Forbidden`, 403);
   assert(
