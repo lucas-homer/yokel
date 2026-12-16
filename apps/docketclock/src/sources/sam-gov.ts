@@ -84,7 +84,11 @@ export function opportunitiesUrl(p: {
   const q = new URLSearchParams({
     api_key: p.apiKey,
     limit: String(OPP_PAGE_SIZE),
-    offset: String(p.offset),
+    // The Opportunities API's `offset` is a PAGE INDEX (0, 1, 2…), unlike FH's record offset. Sending
+    // the record offset (1000) asked for page 1,000 and came back empty, so every backfill ended after
+    // one page (live, 2026-12-16: totalRecords 10,441, second page empty). Sync state keeps a record
+    // offset; convert here.
+    offset: String(Math.floor(p.offset / OPP_PAGE_SIZE)),
   });
   if (p.by === "posted") {
     q.set("postedFrom", toSamDate(p.from));

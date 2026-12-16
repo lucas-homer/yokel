@@ -118,6 +118,23 @@ function assert(name: string, cond: boolean, detail = "") {
       /postedTo=11%2F25%2F2026/.test(url),
     url,
   );
+  {
+    const page = (offset: number) =>
+      new URL(
+        opportunitiesUrl({
+          apiKey: "k",
+          offset,
+          by: "posted",
+          from: "2026-12-01",
+          to: "2026-12-16",
+        }),
+      ).searchParams.get("offset");
+    assert(
+      "opportunities offset is sent as a page index (record 0 → 0, 1000 → 1, 2000 → 2)",
+      page(0) === "0" && page(1000) === "1" && page(2000) === "2",
+      `${page(0)},${page(1000)},${page(2000)}`,
+    );
+  }
   assert("redactKey strips the key", !redactKey(url).includes("SECRET"));
   const e = new SamRequestError(`GET ${url} -> 403 Forbidden`, 403);
   assert(
@@ -233,9 +250,13 @@ function fakeSam(opts: {
         orglist: list.slice(offset, offset + limit),
       };
     }
+    // Opportunities: offset is a PAGE index (live API behaviour), not a record offset.
     return {
       totalRecords: state.notices.length,
-      opportunitiesData: state.notices.slice(offset, offset + limit),
+      opportunitiesData: state.notices.slice(
+        offset * limit,
+        offset * limit + limit,
+      ),
     };
   };
   return { get, state };
