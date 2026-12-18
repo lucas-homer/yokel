@@ -106,7 +106,10 @@ and calendar observation time are shown separately (S2).
 
 ### Phase 1: source universe, census and selection (about 3 weeks; research children plus a human reviewer)
 
-Candidates: **WA**, **CT** and **VA** (tractable), and **MA** and **TN** (hard). Scorecard notes
+Candidates: **WA**, **CT** and **VA** (tractable), and **MA** and **TN** (hard). **CA** was added by
+[ADR 0020](../decisions/0020-california-eval-first-pilot.md) and starts eval-first: a hand-labelled
+development set of 12 weekly register issues and a sealed set of about 100 notices, ahead of the
+other censuses. ADR 0020 also sets the order (CA, then WA, then CT) and waives the hard-state requirement below for this pilot. Scorecard notes
 from the review (S6):
 
 - **WA:** dedupe across agency listings, classify events from the notice body, and handle partial

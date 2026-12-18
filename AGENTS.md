@@ -12,7 +12,8 @@ hearings and take meaningful action. Architecture is a layered "house":
 - **DocketClock** (`apps/docketclock`) — the federal comment-deadline **substrate**. Built FIRST.
   Net-new value = reconciliation + confidence + provenance, NOT discovery. Append-only Observation
   log is primary; `ParticipationWindow` is a derived, versioned projection. Federal-only is the rule,
-  with one exception: the bounded state-coverage pilot (ADR 0013, `docs/plans/state-coverage.md`).
+  with one exception: the bounded state-coverage pilot (ADR 0013, `docs/plans/state-coverage.md`;
+  ADR 0020 adds California, eval-first).
   It allows up to 4 pilot states, adds state support to contracts as versioned additions without
   changing federal behaviour, and keeps state data off public surfaces until each state passes its
   release gate. Where `docs/architecture/docketclock.md` says "federal-only", ADR 0013 overrides it.
