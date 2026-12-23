@@ -24,11 +24,7 @@
  * ConflictRecord.safeParse before it leaves this function — an illegal cross_window record can NEVER be
  * returned (the contract superRefine requires ocd_id_b present AND distinct from ocd_id).
  */
-import {
-  ConflictRecord,
-  type ConflictFlag,
-  type OcdId,
-} from "@yokel/contracts";
+import { ConflictRecord, type ConflictFlag } from "@yokel/contracts";
 import { isDenied } from "../rulebox/index.js";
 
 /**
@@ -480,8 +476,8 @@ export function buildChainConflict(
   // VALIDATE against the frozen contract — never emit an illegal cross_window record.
   const parsed = ConflictRecord.safeParse({
     ...record,
-    ocd_id: record.ocd_id as OcdId,
-    ocd_id_b: record.ocd_id_b as OcdId,
+    ocd_id: record.ocd_id,
+    ocd_id_b: record.ocd_id_b,
   });
   if (!parsed.success)
     throw new Error(
@@ -559,7 +555,7 @@ export function chainCore(
       if (a.fr_observation_id === b.fr_observation_id) continue;
 
       // Rule 3 — amendment strictly AFTER the original (both publication dates present).
-      const aMs = pubMsOf[i]!;
+      const aMs = pubMsOf[i] ?? null;
       if (aMs === null) continue;
       if (!(bMs > aMs)) continue;
 

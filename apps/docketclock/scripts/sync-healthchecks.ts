@@ -78,7 +78,7 @@ const body = (c: HealthcheckDef) => ({
 const { checks: remote } = (await api("/checks/")) as { checks: RemoteCheck[] };
 const bySlug = new Map(remote.map((r) => [r.slug, r]));
 
-for (const c of Object.values(CHECKS)) {
+for (const c of Object.values(CHECKS) as HealthcheckDef[]) {
   const existing = bySlug.get(c.slug);
   const verb = existing ? "update" : "create";
   console.log(

@@ -1042,7 +1042,7 @@ export const SerializableRegex = z
   .refine(
     (r) => {
       try {
-        new RegExp(r.source, r.flags);
+        RegExp(r.source, r.flags); // throws on an invalid pattern; the value is not needed
         return true;
       } catch {
         return false;

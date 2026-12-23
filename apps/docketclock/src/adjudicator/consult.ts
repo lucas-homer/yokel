@@ -139,8 +139,8 @@ export async function consultAdjudicator(
   //    concurrent insert for the same key is a no-op. A different adjudicator_id is a distinct row.
   await sql`
     insert into adjudications (content_hash, input, verdict, adjudicator_id)
-    values (${contentHash}, ${sql.json(canonicalInput as never)}::jsonb,
-            ${sql.json(verdict as never)}::jsonb, ${adjudicatorId})
+    values (${contentHash}, ${sql.json(canonicalInput)}::jsonb,
+            ${sql.json(verdict)}::jsonb, ${adjudicatorId})
     on conflict (content_hash, adjudicator_id) do nothing
   `;
 

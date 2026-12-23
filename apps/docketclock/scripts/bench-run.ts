@@ -69,15 +69,15 @@ function loadEnvFile(path: string): Record<string, string> {
   return env;
 }
 
-const arms = values
-  .arms!.split(",")
+const arms = values.arms
+  .split(",")
   .map((a) => a.trim().toUpperCase()) as AgentArm[];
 for (const a of arms)
   if (!ARMS.includes(a))
     throw new Error(
       `unknown arm ${a} (agent arms are A, B, C; D needs no run)`,
     );
-const models = values.models!.split(",").map((m) => m.trim()) as ModelKey[];
+const models = values.models.split(",").map((m) => m.trim()) as ModelKey[];
 for (const m of models)
   if (!(m in MODELS))
     throw new Error(`unknown model ${m} (${Object.keys(MODELS).join(", ")})`);
@@ -101,7 +101,7 @@ const dcHost = secrets.DOCKETCLOCK_API_URL
   : null;
 
 // ── items: optional strata filter, then a stratified sample ────────────────────────────────────────
-let items: (Item & { dropped?: boolean })[] = readFileSync(values.key!, "utf8")
+let items: (Item & { dropped?: boolean })[] = readFileSync(values.key, "utf8")
   .trim()
   .split("\n")
   .map((l) => JSON.parse(l) as Item);
@@ -155,7 +155,7 @@ const armPrompt = (a: AgentArm) =>
 const promptHash = hash(
   common + questionsSrc + ARMS.map((a) => armPrompt(a)).join(""),
 ).slice(0, 10);
-const runDir = join(values.out!, `prompts-${promptHash}`);
+const runDir = join(values.out, `prompts-${promptHash}`);
 mkdirSync(join(runDir, "transcripts"), { recursive: true, mode: 0o700 });
 writeFileSync(
   join(runDir, "prompts.json"),

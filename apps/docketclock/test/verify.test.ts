@@ -174,7 +174,7 @@ try {
   // w-corr: a post-close correction observation; the projection has ALREADY drifted (close moved +10d,
   // confidence flipped conflicting, version bumped) — exactly what the snapshot must be immune to…
   // except the snapshot happens on the FIRST verifyOnce cycle, so we apply the drift AFTER that below.
-  const corrObsId = await insertObservation({
+  await insertObservation({
     slug: "w-corr",
     fetchedAt: at(-6),
     flags: { is_correction: true },
@@ -473,9 +473,6 @@ try {
     empty.ratio === null && empty.sample === 0,
     JSON.stringify(empty),
   );
-
-  const corrObsIdUsed = corrObsId; // silence unused if assertions change
-  void corrObsIdUsed;
 } finally {
   await sql.end({ timeout: 5 });
 }

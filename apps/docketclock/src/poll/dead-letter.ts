@@ -28,11 +28,11 @@ import type { Sql } from "../db/client.js";
 
 const MAX_ERROR_LEN = 500; // truncate last_error so a giant stack/payload can't bloat the ledger row
 
-function truncateError(msg: string | undefined): string | null {
+function truncateError(msg: string | null | undefined): string | null {
   if (msg === undefined || msg === null) return null;
   // U+0000 cannot be stored in a Postgres text column; an error message that quotes an upstream body
   // (a GovInfo page carries NUL page-break artifacts) would otherwise make the ledger write itself fail.
-  const clean = msg.replace(/\u0000/g, "");
+  const clean = msg.replaceAll("\u0000", "");
   return clean.length > MAX_ERROR_LEN ? clean.slice(0, MAX_ERROR_LEN) : clean;
 }
 

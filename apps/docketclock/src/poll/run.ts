@@ -404,7 +404,7 @@ const program = Effect.gen(function* () {
     );
   };
 
-  let cycleFailed = false; // set when a cycle could not run at all (run-once mode exits 1 on it)
+  let cycleFailed = false as boolean; // set when a cycle could not run at all (run-once mode exits 1 on it)
 
   // One cycle under the CROSS-PROCESS SINGLE WRITER lock (cycle-lock.ts). A busy lock SKIPS the cycle
   // rather than queueing behind it — the next scheduled cycle picks the work up.

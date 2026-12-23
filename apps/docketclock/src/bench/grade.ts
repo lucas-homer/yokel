@@ -66,7 +66,8 @@ function validate(raw: string): Answer | null {
   if (typeof r.answer_kind !== "string" || !KINDS.has(r.answer_kind))
     return null;
   if (typeof r.confidence !== "string" || !CONFS.has(r.confidence)) return null;
-  const date = r.date == null ? null : String(r.date);
+  if (r.date != null && typeof r.date !== "string") return null;
+  const date = r.date ?? null;
   if (date !== null && !DATE_RE.test(date)) return null;
   if (r.answer_kind === "date" && date === null) return null;
   return {

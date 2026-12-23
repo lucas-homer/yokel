@@ -31,10 +31,8 @@ const DEFAULT_OUT = fileURLToPath(
   new URL("../../../spikes/data/windows.jsonl", import.meta.url),
 );
 const outFlag = process.argv.indexOf("--out");
-const OUT_PATH =
-  outFlag !== -1 && process.argv[outFlag + 1]
-    ? process.argv[outFlag + 1]
-    : DEFAULT_OUT;
+const OUT_PATH: string =
+  (outFlag !== -1 ? process.argv[outFlag + 1] : undefined) ?? DEFAULT_OUT;
 
 interface WindowExportRow {
   ocd_id: string;

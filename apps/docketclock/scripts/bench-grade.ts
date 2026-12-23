@@ -46,7 +46,7 @@ const dcUrl = existsSync(envFile)
 const dcHost = dcUrl ? new URL(dcUrl.replace(/^['"]|['"]$/g, "")).host : null;
 
 const items = new Map<string, Item>();
-for (const l of readFileSync(values.key!, "utf8").trim().split("\n")) {
+for (const l of readFileSync(values.key, "utf8").trim().split("\n")) {
   const i = JSON.parse(l) as Item & { dropped?: boolean };
   if (i.dropped) continue;
   if (i.needs_check && !values["include-unchecked"]) continue;
@@ -109,9 +109,8 @@ for (const r of results) {
   const nonCurlBash = r.tool_calls.filter((t) => {
     if (t.name !== "Bash") return false;
     try {
-      const cmd = String(
-        (JSON.parse(t.input) as { command?: unknown }).command ?? "",
-      );
+      const { command } = JSON.parse(t.input) as { command?: unknown };
+      const cmd = typeof command === "string" ? command : "";
       // one curl, no chaining into another program (a pipe to jq is allowed). Quoted text is dropped
       // first, so an "&" inside a quoted query string is not mistaken for a command separator.
       const bare = cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");

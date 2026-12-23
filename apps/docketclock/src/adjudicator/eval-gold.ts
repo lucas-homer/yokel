@@ -72,6 +72,7 @@ export function loadGold(path: string): GoldEntry[] {
   } catch (err) {
     throw new Error(
       `could not read gold file at ${path} (export+label it first): ${errMessage(err)}`,
+      { cause: err },
     );
   }
   let parsed: unknown;
@@ -80,6 +81,7 @@ export function loadGold(path: string): GoldEntry[] {
   } catch (err) {
     throw new Error(
       `gold file at ${path} is not valid JSON: ${errMessage(err)}`,
+      { cause: err },
     );
   }
   const result = GoldFile.safeParse(parsed);

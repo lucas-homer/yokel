@@ -58,6 +58,9 @@ Full designs: `docs/architecture/docketclock.md` and `docs/architecture/watershe
   Argo reconciles**, not imperative `kubectl`. This **overrides** the architecture doc's "No Kubernetes
   / managed-Postgres" hosting line. The Postgres-as-everything data choices (outbox queue, FTS) are
   unchanged.
+- **Checks over prose.** `pnpm typecheck` and `pnpm lint` (type-aware oxlint + prettier) gate CI. When a
+  mistake could be caught by a check, add the check rather than a rule here. Which check catches which
+  kind of defect, and what's next: `docs/plans/quality-ladder.md`.
 - ADRs use the lightweight format in `docs/decisions/0001-record-architecture-decisions.md`.
 
 ## Naming
