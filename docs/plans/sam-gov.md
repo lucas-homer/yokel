@@ -73,8 +73,9 @@ Steady state is about 2–4 requests a day. Neon traffic is a few MB a day of wr
    number + department.sub-tier; `superseded_by_notice_id` / `superseded_at` / `supersession_rule`
    (`reposted`, `converted`, `progressed`, `award`) mark a replaced notice, and the
    `current_contract_deadlines` view leaves them out. Awards never supersede each other, Justifications
-   are left alone, an award only closes a solicitation whose deadline had passed, and a same-day
-   same-type pair seen together stays both current. On the 2026-12-23 data this marks about 1,500
+   are left alone, an award only closes a solicitation whose deadline had passed, and links follow one
+   strict order (posted date, then stage), so a same-day same-stage pair is a tie whatever order we
+   fetched them in, and a chain can't cycle. On the 2026-12-23 data this marks about 1,500
    notices superseded, about 900 of them with a deadline still ahead.
    **Still unknown:** whether SAM stops serving or deactivates the superseded `noticeId`. The delta
    queries by `postedFrom`, so we never re-fetch an old id. One `noticeid=` lookup of a superseded

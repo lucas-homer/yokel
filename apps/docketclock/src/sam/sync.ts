@@ -236,10 +236,13 @@ export async function relinkNotices(
   tx: SqlHandle,
   noticeIds: string[],
 ): Promise<number> {
+  // Also the chains of rows these notices superseded: a notice whose number or sub-tier changed has
+  // left its old chain, and the predecessor still pointing at it must be relinked there.
   const [r] = await tx<{ n: number }[]>`
     select sam_relink_chains(array(
       select distinct chain_key from contract_deadlines
-      where notice_id = any (${noticeIds}) and chain_key is not null
+      where (notice_id = any (${noticeIds}) or superseded_by_notice_id = any (${noticeIds}))
+        and chain_key is not null
     )) as n
   `;
   return Number(r?.n ?? 0);

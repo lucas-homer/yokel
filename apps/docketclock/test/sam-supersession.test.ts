@@ -5,7 +5,8 @@
  *   - a same-type re-post, a converted notice (baseType) and a stage progression each supersede;
  *   - an award closes a solicitation whose deadline had passed, but not a long-open one;
  *   - awards never supersede each other (multi-award schedules), Justifications are left alone;
- *   - a same-day same-type pair seen together stays BOTH current (no guessing);
+ *   - same posted date + same stage is a tie (fetch order is not evidence), and no chain can cycle;
+ *   - a notice that moves to another chain un-hides the one it had superseded;
  *   - the chain is number + department.sub-tier, so a moved office still links and another sub-tier doesn't;
  *   - the link is recomputed: re-running changes nothing, and a newer version moves it.
  *
@@ -197,8 +198,8 @@ try {
     },
   ]);
   assert(
-    "a special notice converted from a solicitation supersedes it, and not the reverse",
-    (await link("s1")).by === "s2" && (await link("s2")).by === null,
+    "a same-day special notice converted from a solicitation is a tie: both stay current",
+    (await link("s1")).by === null && (await link("s2")).by === null,
   );
 
   // Awards.
@@ -302,8 +303,68 @@ try {
     },
   ]);
   assert(
-    "a same-day re-post seen in a later fetch supersedes both",
-    (await link("t1")).by === "t3" && (await link("t2")).by === "t3",
+    "fetch order is not evidence: a same-day re-post seen a day later is still a tie",
+    (await link("t1")).by === null &&
+      (await link("t2")).by === null &&
+      (await link("t3")).by === null,
+  );
+
+  // Review finding: converted (same day) and progressed used to point opposite ways and cycle.
+  await see("2026-12-16T12:00:00Z", [
+    { id: "c1", sol: "CYCLE1", type: "Solicitation", posted: "2026-12-10" },
+  ]);
+  await see("2026-12-17T12:00:00Z", [
+    {
+      id: "c2",
+      sol: "CYCLE1",
+      type: "Presolicitation",
+      base: "Solicitation",
+      posted: "2026-12-10",
+    },
+  ]);
+  assert(
+    "no cycle: the solicitation stays current over a same-day presolicitation",
+    (await link("c1")).by === null && (await link("c2")).by === "c1",
+    JSON.stringify([await link("c1"), await link("c2")]),
+  );
+
+  // A notice that leaves its chain (new solicitation number) un-hides the one it had superseded.
+  await see("2026-12-16T12:00:00Z", [
+    { id: "v1", sol: "MOVE1", type: "Solicitation", posted: "2026-12-01" },
+    { id: "v2", sol: "MOVE1", type: "Solicitation", posted: "2026-12-05" },
+  ]);
+  assert("before the move, v2 supersedes v1", (await link("v1")).by === "v2");
+  await see("2026-12-17T12:00:00Z", [
+    { id: "v2", sol: "MOVE2", type: "Solicitation", posted: "2026-12-05" },
+  ]);
+  assert(
+    "after v2 moves to another number, v1 is current again",
+    (await link("v1")).by === null,
+    JSON.stringify(await link("v1")),
+  );
+
+  // A department-only path is too coarse a key.
+  await see("2026-12-16T12:00:00Z", [
+    {
+      id: "k1",
+      sol: "SHORT1",
+      type: "Solicitation",
+      posted: "2026-12-01",
+      path: "097",
+    },
+    {
+      id: "k2",
+      sol: "SHORT1",
+      type: "Solicitation",
+      posted: "2026-12-05",
+      path: "097",
+    },
+  ]);
+  const [k] = await sql<{ chain_key: string | null }[]>`
+    select chain_key from contract_deadlines where notice_id = 'k1'`;
+  assert(
+    "a path without a sub-tier has no chain and is never linked",
+    k?.chain_key === null && (await link("k1")).by === null,
   );
   await see("2026-12-16T12:00:00Z", [
     {
@@ -330,6 +391,14 @@ try {
   assert(
     "notices without a solicitation number are never linked",
     (await link("x3")).by === null && (await link("x4")).by === null,
+  );
+  const orphaned = await sql<{ chain_key: string }[]>`
+    select chain_key from contract_deadlines where chain_key is not null
+    group by 1 having bool_and(superseded_by_notice_id is not null)`;
+  assert(
+    "every chain keeps at least one current row",
+    orphaned.length === 0,
+    JSON.stringify(orphaned),
   );
 } catch (err) {
   assert("unexpected error", false, String(err));

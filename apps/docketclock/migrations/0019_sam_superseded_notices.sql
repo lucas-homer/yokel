@@ -17,16 +17,22 @@
 --               solicitation can carry many awards, e.g. GSA's Multiple Award Schedule).
 --
 -- Never linked: an Award Notice is never superseded (multi-award numbers keep every award); a
--- Justification neither supersedes nor is superseded (a separate document). "Later" is a later posted
--- date, or the same posted date and seen in a later fetch (or a higher stage). Two same-type notices
--- posted the same day and first seen together stay BOTH current: we can't tell which is newer, and we
--- don't guess.
+-- Justification neither supersedes nor is superseded (a separate document).
+--
+-- "Later" is ONE strict order: (posted date, stage), with off-line types at stage 0. A link always goes
+-- to a strictly later notice, so a chain can never cycle and always keeps at least one current row.
+-- Same posted date and same stage is a tie and links nothing: SAM's postedDate is a bare date, and the
+-- order we happened to fetch two notices in is not evidence of which is newer (a backfill can find an
+-- original after its amendment). So a same-day Special Notice converted from a Solicitation stays
+-- beside it rather than hiding it.
 --
 -- The link lives on the projection only (re-derivable, recomputed per chain); sam_observations is untouched.
 
 alter table contract_deadlines
+  -- null without a number or without a sub-tier segment (a bare department path is too coarse a key)
   add column if not exists chain_key text generated always as (
     case when nullif(btrim(solicitation_number), '') is null then null
+         when split_part(coalesce(full_parent_path_code, ''), '.', 2) = '' then null
          else upper(btrim(solicitation_number)) || '|' ||
               split_part(coalesce(full_parent_path_code, ''), '.', 1) || '.' ||
               split_part(coalesce(full_parent_path_code, ''), '.', 2)
@@ -43,7 +49,8 @@ alter table contract_deadlines
 create index if not exists contract_deadlines_chain_idx
   on contract_deadlines (chain_key) where chain_key is not null;
 
--- Stage along the procurement line; null for types off it (Special Notice, Justification, …).
+-- Stage along the procurement line; null for types off it (Special Notice, Justification, …). The rules
+-- use the null (off the line); the "later" order reads it as 0.
 create or replace function sam_notice_stage(t text) returns integer
 language sql immutable as $$
   select case t
@@ -87,12 +94,8 @@ language sql as $$
       where b.chain_key = a.chain_key
         and b.notice_id <> a.notice_id
         and r.rule is not null
-        and (b.posted_at > a.posted_at
-             or (b.posted_at = a.posted_at
-                 and (b.first_seen_at > a.first_seen_at
-                      or coalesce(bs.st, 0) > coalesce(a.st, 99)
-                      or r.rule = 'converted')))
-      order by b.posted_at desc, b.first_seen_at desc, bs.st desc nulls last, b.notice_id
+        and (b.posted_at, coalesce(bs.st, 0)) > (a.posted_at, coalesce(a.st, 0))
+      order by b.posted_at desc, coalesce(bs.st, 0) desc, b.first_seen_at desc, b.notice_id
       limit 1
     ) s on true
   ),
