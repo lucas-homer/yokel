@@ -56,9 +56,22 @@ Steady state is about 2–4 requests a day. Neon traffic is a few MB a day of wr
    Combined Synopsis/Solicitations), 11 none (mostly Award Notices). The bare date is kept as
    `response_deadline_date` (the stated calendar date, also set for the timestamped shape) with
    `response_deadline` still null: we never guess a zone.
-2. **Amendments: still open.** No amendment in the sample, and a solicitation-number lookup returned one
-   version. Check against real data once the poller has run a while: a solicitation number with more than
-   one `noticeId`, or a notice whose `postedDate` moved. `postedDate` is a bare date.
+2. **Amendments get a new `noticeId`** (checked 2026-12-23 against 17,200 stored notices). A notice is
+   never edited in place: only one of 17,200 `noticeId`s ever produced a second payload, and that was a
+   `resourceLinks` change, not a deadline. Instead, 1,390 solicitation numbers (same number and office
+   path) carry 2 or more `noticeId`s, 2,999 notices in all. Comparing the newest version of each with the
+   one before it: same deadline 760, later deadline 381 (an extension), earlier 35, one side missing 214;
+   the notice type changed in 564 (Presolicitation → Solicitation, Solicitation → Award Notice, …). The
+   search payload has no link to the earlier version (no `relatedNotice` field), so `solicitationNumber`
+   is the only join key. Every stored notice says `active: Yes`, old versions included.
+   Live, the delta catches them: of 3,739 notices first seen since 2026-12-19, 720 joined an existing
+   solicitation number and 428 of those changed its deadline date, about a day after `postedDate`.
+   Consequences for `contract_deadlines`: a superseded version keeps its old deadline and looks open, and
+   `deadline_changed_at` never fires for an amendment (it is a new row). Not every shared number is an
+   amendment chain: `47QSMD20R0001` (GSA Multiple Award Schedule) has 39 separate award notices.
+   **Still unknown:** whether SAM stops serving or deactivates the superseded `noticeId`. The delta
+   queries by `postedFrom`, so we never re-fetch an old id. One `noticeid=` lookup of a superseded
+   version (from Lucas's Mac; the cloud container can't reach api.sam.gov) would settle it.
 3. **Confirmed: FH lists ACTIVE orgs only by default** (911 active, 1,710 inactive). A delta-only
    `status=INACTIVE` sync (`sam_federal_hierarchy_inactive`, about +1 request/day, starts after the active
    backfill) catches orgs that retire.
