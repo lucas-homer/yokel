@@ -69,6 +69,13 @@ Steady state is about 2–4 requests a day. Neon traffic is a few MB a day of wr
    Consequences for `contract_deadlines`: a superseded version keeps its old deadline and looks open, and
    `deadline_changed_at` never fires for an amendment (it is a new row). Not every shared number is an
    amendment chain: `47QSMD20R0001` (GSA Multiple Award Schedule) has 39 separate award notices.
+   **Built (migration 0019):** `contract_deadlines` now links versions itself. A chain is solicitation
+   number + department.sub-tier; `superseded_by_notice_id` / `superseded_at` / `supersession_rule`
+   (`reposted`, `converted`, `progressed`, `award`) mark a replaced notice, and the
+   `current_contract_deadlines` view leaves them out. Awards never supersede each other, Justifications
+   are left alone, an award only closes a solicitation whose deadline had passed, and a same-day
+   same-type pair seen together stays both current. On the 2026-12-23 data this marks about 1,500
+   notices superseded, about 900 of them with a deadline still ahead.
    **Still unknown:** whether SAM stops serving or deactivates the superseded `noticeId`. The delta
    queries by `postedFrom`, so we never re-fetch an old id. One `noticeid=` lookup of a superseded
    version (from Lucas's Mac; the cloud container can't reach api.sam.gov) would settle it.
