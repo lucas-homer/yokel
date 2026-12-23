@@ -90,15 +90,16 @@ try {
   meta.database = identity;
   if (!values["export-only"]) {
     meta.migrations = await runMigrations(sql);
-    const [{ count: initialGovinfo }] =
-      await sql`select count(*)::int as count from observations where source = 'govinfo'`;
+    const [{ count: initialGovinfo }] = await sql<
+      [{ count: number }]
+    >`select count(*)::int as count from observations where source = 'govinfo'`;
     if (values.mode === "after") {
       // Dynamic import keeps this same harness runnable on unmodified HEAD.
       const modulePath = "../src/sources/govinfo.js";
       const mod = await import(modulePath);
       if (typeof mod.govinfoSweepOnce !== "function")
         throw new Error("govinfoSweepOnce export missing");
-      const options = JSON.parse(values["sweep-options"]!);
+      const options = JSON.parse(values["sweep-options"]);
       meta.sweep_options = options;
       const passes: unknown[] = [];
       let previous = initialGovinfo;
@@ -106,16 +107,18 @@ try {
         if (pass >= 1000)
           throw new Error("GovInfo sweep failed to converge after 1000 passes");
         const result = await mod.govinfoSweepOnce(sql, now, options);
-        const [{ count }] =
-          await sql`select count(*)::int as count from observations where source = 'govinfo'`;
+        const [{ count }] = await sql<
+          [{ count: number }]
+        >`select count(*)::int as count from observations where source = 'govinfo'`;
         passes.push({ result, appended: count - previous });
         if (count === previous) break;
         previous = count;
       }
       meta.sweep_passes = passes;
     }
-    const [{ count: finalGovinfo }] =
-      await sql`select count(*)::int as count from observations where source = 'govinfo'`;
+    const [{ count: finalGovinfo }] = await sql<
+      [{ count: number }]
+    >`select count(*)::int as count from observations where source = 'govinfo'`;
     meta.govinfo_observations_appended = finalGovinfo - initialGovinfo;
     const ids =
       await sql`select ocd_id from participation_windows order by ocd_id`;
@@ -152,10 +155,13 @@ try {
   const review_queue = windows
     .filter((w) => ["conflicting", "stale"].includes(w.confidence))
     .map((w) => w.ocd_id);
+  // Array#sort's default order (UTF-16 code units of String(v)), spelled out.
+  const byStringValue = (a: unknown, b: unknown) =>
+    String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
   const countBy = (field: string) =>
     Object.fromEntries(
       [...new Set(windows.map((w) => w[field]))]
-        .sort()
+        .sort(byStringValue)
         .map((value) => [
           value,
           windows.filter((w) => w[field] === value).length,

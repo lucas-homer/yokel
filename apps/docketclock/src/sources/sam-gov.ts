@@ -50,6 +50,10 @@ export function toSamDate(isoDate: string): string {
   return `${m}/${d}/${y}`;
 }
 
+/** A failure's cause as text: an Error's message, else the value itself. */
+const describeCause = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause);
+
 export function fhOrgsUrl(p: {
   apiKey: string;
   offset: number;
@@ -66,7 +70,7 @@ export function fhOrgsUrl(p: {
   if (p.updatedFrom) q.set("updateddatefrom", p.updatedFrom);
   if (p.updatedTo) q.set("updateddateto", p.updatedTo);
   if (p.status) q.set("status", p.status);
-  return `${FH_ORGS_URL}?${q}`;
+  return `${FH_ORGS_URL}?${q.toString()}`;
 }
 
 /**
@@ -102,7 +106,7 @@ export function opportunitiesUrl(p: {
     q.set("rdlfrom", toSamDate(p.from));
     q.set("rdlto", toSamDate(p.to));
   }
-  return `${OPPORTUNITIES_URL}?${q}`;
+  return `${OPPORTUNITIES_URL}?${q.toString()}`;
 }
 
 export function addDays(isoDate: string, days: number): string {
@@ -303,11 +307,10 @@ export function pageOf(
 
 /** A SAM request failed. `status` is set for an HTTP error; the message never contains the key. */
 export class SamRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number | null,
-  ) {
+  readonly status: number | null;
+  constructor(message: string, status: number | null) {
     super(redactKey(message));
+    this.status = status;
     this.name = "SamRequestError";
   }
 }
@@ -324,7 +327,7 @@ export function samGetJson(url: string): Promise<unknown> {
           new SamRequestError(
             e._tag === "HttpStatusError"
               ? e.message
-              : `${e._tag}: ${String((e as { cause?: unknown }).cause ?? e)}`,
+              : `${e._tag}: ${"cause" in e ? describeCause(e.cause) : e.message}`,
             e._tag === "HttpStatusError" ? e.status : null,
           ),
         ),

@@ -471,7 +471,7 @@ try {
   // and the append-only trigger means an incoherent row can never be corrected or deleted.
   out.push("RB-3 — DB-check parity with the 0.9.0 refinements:");
   async function insertRejected(
-    name: string,
+    _name: string, // a label for the call site; the assertions name the case
     row: {
       slug: string;
       version: number;

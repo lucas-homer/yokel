@@ -29,9 +29,9 @@ import {
 export type AdjudicationKind = AdjudicationInput["kind"];
 
 /** All input kinds, from the AdjudicationInput discriminated union's members (each member's `kind` literal). */
-export const KINDS = AdjudicationInput.options.map(
+export const KINDS = AdjudicationInput.options.map<AdjudicationKind>(
   (member) => member.shape.kind.value,
-) as AdjudicationKind[];
+);
 
 /** All verdict classifications, straight off the contract enum. */
 export const CLASSES = AdjudicationClassification.options;

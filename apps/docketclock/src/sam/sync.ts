@@ -257,7 +257,9 @@ const asDate = (v: unknown): string | null =>
     ? null
     : v instanceof Date
       ? v.toISOString().slice(0, 10)
-      : String(v).slice(0, 10);
+      : typeof v === "string"
+        ? v.slice(0, 10)
+        : null;
 
 async function readState(
   sql: SqlHandle,

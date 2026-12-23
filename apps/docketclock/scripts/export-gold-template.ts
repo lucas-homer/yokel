@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     // gold left null on purpose — a human fills it. model_verdict is reference only.
     const template = selected.map((cand) => ({
       content_hash: cand.contentHash,
-      gold: null as null,
+      gold: null,
       note: "",
       model_verdict: cand.verdict,
       input: cand.input,

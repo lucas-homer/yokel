@@ -481,7 +481,7 @@ async function frText(url) {
     throw new Error("no federalregister.gov raw text URL");
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`FR text ${res.status}`);
-  if (!/^https:\/\/www\.federalregister\.gov\//.test(res.url)) {
+  if (!res.url.startsWith("https://www.federalregister.gov/")) {
     await res.body?.cancel().catch(() => {});
     throw new Error("FR text redirected off federalregister.gov");
   }

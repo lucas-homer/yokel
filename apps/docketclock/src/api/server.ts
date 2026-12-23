@@ -213,7 +213,7 @@ export function buildServer(
   // rather than one per OCD-id (unbounded cardinality). Skip the probe/metrics routes — self-scrape noise.
   const METRICS_SKIP = new Set(["/metrics", "/healthz", "/readyz"]);
   app.addHook("onResponse", async (req, reply) => {
-    const route = req.routeOptions?.url;
+    const route = req.routeOptions.url;
     if (!route || METRICS_SKIP.has(route)) return;
     observeHttp({
       method: req.method,

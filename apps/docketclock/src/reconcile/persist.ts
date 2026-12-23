@@ -30,11 +30,7 @@ import type {
   ParticipationWindow,
 } from "@yokel/contracts";
 import type { ReconcileResult } from "./reconcile.js";
-import {
-  RECONCILER_VERSION,
-  reconcile,
-  type ReconcileOptions,
-} from "./reconcile.js";
+import { RECONCILER_VERSION, type ReconcileOptions } from "./reconcile.js";
 import {
   isAmendment,
   isKeywordFalsePositive,
@@ -106,15 +102,15 @@ export async function persistReconciliation(
         const priorEntry: ChangeHistoryEntry = {
           version: stored.version,
           resolved_close_utc: storedClose,
-          observation_ids: stored.current_observation_ids ?? [],
+          observation_ids: stored.current_observation_ids,
           changed_at: now.toISOString(),
         };
-        changeHistory = [...(stored.change_history ?? []), priorEntry];
+        changeHistory = [...stored.change_history, priorEntry];
         versionBumped = true;
       } else {
         // Unchanged close: keep the stored version + history (idempotent refresh of the projection).
         version = stored.version;
-        changeHistory = stored.change_history ?? [];
+        changeHistory = stored.change_history;
       }
     }
 

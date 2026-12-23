@@ -135,7 +135,6 @@ function pin(
   );
 }
 const PIN = "2026-10-02";
-const PIN_INSTANT = frCloseDateToUtcInstant(PIN); // 2026-10-03T03:59:59.000Z (EDT)
 const BASE = regsRaw({});
 const baseline = source("regulations_gov", BASE, "2026-09-18T20:20:31Z");
 const verdict = pin(PIN, [fr, baseline]);

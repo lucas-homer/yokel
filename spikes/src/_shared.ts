@@ -59,7 +59,10 @@ export function today(zone = "America/New_York"): string {
 /** Min-interval gate so we never exceed a per-hour API budget. */
 export class RateLimiter {
   private last = 0;
-  constructor(private readonly minIntervalMs: number) {}
+  private readonly minIntervalMs: number;
+  constructor(minIntervalMs: number) {
+    this.minIntervalMs = minIntervalMs;
+  }
   /** requests/hour -> a limiter that spaces calls evenly under that budget. */
   static perHour(reqPerHour: number): RateLimiter {
     return new RateLimiter(Math.ceil(3_600_000 / reqPerHour));

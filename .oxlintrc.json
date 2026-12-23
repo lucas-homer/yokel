@@ -1,0 +1,71 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "oxc", "eslint", "unicorn", "node"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "package": "node:test",
+            "name": ["test", "describe", "it"]
+          }
+        ]
+      }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+    "typescript/restrict-template-expressions": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-shadow": "off",
+    "eslint/no-underscore-dangle": "off",
+    "typescript/consistent-return": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "oxc/no-map-spread": "off",
+    "oxc/no-async-endpoint-handlers": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-this-alias": "off"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "docs/research/**",
+    "spikes/**"
+  ],
+  "overrides": [
+    {
+      "files": ["**/test/**", "**/*.test.ts", "**/*.smoke.ts"],
+      "rules": {
+        "typescript/no-unnecessary-boolean-literal-compare": "off",
+        "typescript/no-unnecessary-condition": "off",
+        "typescript/no-unnecessary-type-assertion": "off",
+        "typescript/no-unsafe-class-instance-assignment": "off",
+        "typescript/restrict-template-expressions": "off",
+        "typescript/no-base-to-string": "off",
+        "eslint/no-control-regex": "off",
+        "oxc/no-accumulating-spread": "off",
+        "unicorn/prefer-set-has": "off",
+        "unicorn/prefer-array-find": "off",
+        "typescript/no-unnecessary-type-conversion": "off",
+        "unicorn/no-useless-fallback-in-spread": "off",
+        "typescript/no-unnecessary-template-expression": "off"
+      }
+    }
+  ]
+}
