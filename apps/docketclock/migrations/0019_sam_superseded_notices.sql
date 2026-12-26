@@ -17,14 +17,16 @@
 --               solicitation can carry many awards, e.g. GSA's Multiple Award Schedule).
 --
 -- Never linked: an Award Notice is never superseded (multi-award numbers keep every award); a
--- Justification neither supersedes nor is superseded (a separate document).
+-- Justification neither supersedes nor is superseded (a separate document); a notice off the
+-- procurement line (Special Notice, Sale of Surplus Property, …) never supersedes one on it, even when
+-- SAM says it was converted from it. Hiding a live deadline is worse than showing an extra one (Lucas,
+-- 2026-12-26), and a Special Notice is often an industry day or Q&A beside the solicitation.
 --
 -- "Later" is ONE strict order: (posted date, stage), with off-line types at stage 0. A link always goes
 -- to a strictly later notice, so a chain can never cycle and always keeps at least one current row.
 -- Same posted date and same stage is a tie and links nothing: SAM's postedDate is a bare date, and the
 -- order we happened to fetch two notices in is not evidence of which is newer (a backfill can find an
--- original after its amendment). So a same-day Special Notice converted from a Solicitation stays
--- beside it rather than hiding it.
+-- original after its amendment).
 --
 -- The link lives on the projection only (re-derivable, recomputed per chain); sam_observations is untouched.
 
@@ -80,6 +82,7 @@ language sql as $$
       cross join lateral (
         select case
           when a.notice_type in ('Award Notice', 'Justification') or b.notice_type = 'Justification' then null
+          when a.st is not null and bs.st is null then null
           when b.notice_type = 'Award Notice' then
             case when a.st between 1 and 3
                   and (a.response_deadline_date is null

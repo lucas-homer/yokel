@@ -5,6 +5,7 @@
  *   - a same-type re-post, a converted notice (baseType) and a stage progression each supersede;
  *   - an award closes a solicitation whose deadline had passed, but not a long-open one;
  *   - awards never supersede each other (multi-award schedules), Justifications are left alone;
+ *   - a Special Notice (or any type off the procurement line) never hides a solicitation's deadline;
  *   - same posted date + same stage is a tie (fetch order is not evidence), and no chain can cycle;
  *   - a notice that moves to another chain un-hides the one it had superseded;
  *   - the chain is number + department.sub-tier, so a moved office still links and another sub-tier doesn't;
@@ -198,8 +199,39 @@ try {
     },
   ]);
   assert(
-    "a same-day special notice converted from a solicitation is a tie: both stay current",
+    "a same-day special notice converted from a solicitation leaves both current",
     (await link("s1")).by === null && (await link("s2")).by === null,
+  );
+  await see("2026-12-18T12:00:00Z", [
+    {
+      id: "sp1",
+      sol: "75N98026R00143",
+      type: "Solicitation",
+      posted: "2026-12-01",
+    },
+    {
+      id: "sp2",
+      sol: "75N98026R00143",
+      type: "Special Notice",
+      base: "Solicitation",
+      posted: "2026-12-10",
+    },
+    {
+      id: "sp3",
+      sol: "75N98026R00143",
+      type: "Special Notice",
+      posted: "2026-12-12",
+    },
+  ]);
+  assert(
+    "a LATER special notice, even one converted from it, never hides an open solicitation",
+    (await link("sp1")).by === null,
+    JSON.stringify(await link("sp1")),
+  );
+  assert(
+    "a later special notice still supersedes an earlier special notice",
+    (await link("sp2")).by === "sp3" && (await link("sp2")).rule === "reposted",
+    JSON.stringify(await link("sp2")),
   );
 
   // Awards.
