@@ -1,6 +1,7 @@
 # Quality ladder: which check catches what
 
-Status: rung 2 (types) and rung 4 (lint) tightened in the PR that adds this file. The rest is the plan.
+Status: rung 2 (types), rung 4 (lint) and the rung 5 test runner tightened in the PR that adds this file. The
+rest is the plan.
 
 Source: John De Goes's "Foundations of Quality Software" workshop (Effect Days 2026,
 <https://degoes.net/foundations-of-quality-software-2026/>, exercises at
@@ -22,7 +23,7 @@ not a line in AGENTS.md.** A rule in prose is read sometimes; a failing check is
 | 2   | Types          | Values used where their type doesn't belong               | `strict` + `noUncheckedIndexedAccess`. **Now:** six more flags, and `scripts/` is type-checked for the first time (it had 20 hidden errors) | Brand the ids; make `HumanReviewVerdict` a discriminated union; `exactOptionalPropertyTypes` (about 20 sites) |
 | 3   | Typed errors   | Unhandled expected failures; catch-alls                   | Effect 4 at the HTTP and DB edges (12 files); about 60 plain `catch` blocks elsewhere                                                       | Upgrade to TypeScript 7 + `@effect/tsgo`, then turn on its strict lint preset                                 |
 | 4   | Lint           | Code that type-checks but misuses the language or library | **Now:** oxlint with type-aware rules, about 1.7 s, in `pnpm lint` and CI                                                                   | Ratchet `no-unsafe-type-assertion` (off; 43 in `src/`)                                                        |
-| 5   | Tests          | Wrong behaviour for the inputs you wrote down             | 86 suites, run as one `&&` chain                                                                                                            | Move to `node --test` with a glob, so one failure doesn't hide the suites after it; add coverage              |
+| 5   | Tests          | Wrong behaviour for the inputs you wrote down             | **Now:** every `test/**/*.test.ts` runs under `node --test`, one at a time; a failure no longer hides later suites                          | Add coverage; require a new test to fail on the old code first                                                |
 | 6   | Mutants        | Tests that pass when the code is broken on purpose        | None                                                                                                                                        | StrykerJS on the pure core, nightly                                                                           |
 | 7   | Properties     | Violated invariants across generated inputs               | None (order-independence is tested by hand)                                                                                                 | `fast-check` on Eastern-date conversion and reconcile invariants                                              |
 | 8   | Attacks        | Chosen inputs that break a documented rule                | Strong: `*-adversary*.test.ts`, the adversary agent                                                                                         | Keep the norm: each adversary claim lands as a failing test first                                             |
@@ -58,25 +59,106 @@ Tests get a lighter rule set (see `overrides`). Rules that reason from static ty
 writes `x === false` is checking the runtime value the types only claim. Auto-fixing those would have
 weakened assertions, so they were left alone.
 
+**Test runner.** `pnpm test` in `apps/docketclock` was a hand-written chain of 86 `tsx file && tsx file`
+commands, so the first failing suite stopped the run and hid every suite after it. It also let one file drift
+out: `adversary-r4-timeline-size.test.ts` was never in the chain. It turned out to be a read-only measurement
+against the review database, not a test, so it moved to `scripts/measure-amendment-timelines.ts`. The script
+is now `node --import tsx --test --test-concurrency=1 "test/**/*.test.ts"`: every file runs, in its own
+process, one at a time (the DB suites share one database), and the run reports each file's result and fails
+if any failed. Most suites are still plain scripts that throw on a broken expectation; `node --test` counts a
+non-zero exit as a failure, so they need no rewrite. A new test file is picked up without editing
+`package.json`.
+
 Per-commit cost now: typecheck about 12 s, lint about 2 s. That fits the workshop's guidance that checks run
 on every commit should be fast and token-free, and that slower ones (mutation, long property runs, replay)
 run nightly.
 
+## What the workshop's exercises add
+
+The section pages teach each rung; the exercises and their checks add a second lesson that the teach pages
+only imply: **check the check.** Every exercise's grader is built to notice a check that passes for the wrong
+reason. These are the ideas worth copying, by rung.
+
+- **Types.** The exercise's check holds `@ts-expect-error` lines that must stay errors, so the types
+  themselves are tested: if someone loosens a type, a line that should be refused starts compiling and the
+  check fails. Its brands also carry an owner type parameter (an option id belongs to one poll, enforced with
+  `NoInfer`), which is more than distinct ids. For us: a `test/types.ts` file of refused calls (an `OcdId`
+  where a FR document number belongs, a `HumanReviewVerdict` missing a field), compiled by `pnpm typecheck`.
+  The teach page also bans `!`, type assertions (`consistent-type-assertions: never`), `any` and
+  `@ts-ignore`, and adds `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`. Values from
+  the network are typed `unknown` and decoded with a schema; Zod already does this at our edges.
+- **Typed errors.** The exercise annotates a handler as `Effect.Effect<string>`, with no error channel, on
+  purpose: an unhandled failure then fails to compile instead of widening the inferred error type. The rule
+  for expected versus defect is "can the caller act on it?"; a broken database stays a defect. A catch-all
+  `catchCause` in the services layer swallows defects. Convert an error where the context to explain it
+  exists, not at the top.
+- **Lint.** The exercise's story: "someone turned four rules off to unblock a release". Line-level
+  suppressions are not allowed, and each finding must be tied to what a user would see. The teach page adds
+  two practices: run lint as a hook after every agent edit, so the agent sees the finding in the same turn;
+  and turn a postmortem's lesson into a lint rule. Keep only rules that catch bugs, because a noisy linter
+  teaches people and agents to skim.
+- **Tests.** Every test must fail on the original code before the fix, and the exercise's check inserts its
+  own bug to see whether the unit test notices. Prefer fakes over mocks (a mock records its author's belief
+  about the dependency), and keep a fake honest by running the same contract tests against the fake and the
+  real thing. Test at the lowest level where everything that must be real is real.
+- **Mutants.** 100% coverage still missed bugs in the exercise. Its check uses three kinds of hidden code:
+  bugs StrykerJS can't generate, a second correct implementation the tests must still pass (so tests tied to
+  one implementation fail), and a harmless change. A `// Stryker disable` needs a reason and a reviewer. The
+  bar is 90%, but "the score is the target, not the evidence": per change, mutate only the changed lines
+  (`--incremental`, `mutate` line ranges) and run the whole core nightly. Survivors are precise feedback for
+  an agent.
+- **Properties.** Generators should be biased so values collide (a rule about duplicates can't fail on
+  values that never repeat). Compare against a slow, obviously correct version, or state the rule; never copy
+  the code's logic into the property, or it agrees with the bug. Keep the shrunk input and the seed or replay
+  token in the failure output. The workshop uses Effect's `Arbitrary` (marked unstable in Effect 4.2, so pin
+  the version); `fast-check` fits our Zod contracts just as well.
+- **Attacks.** A claim counts only as a test that fails on the current code, and an attack that passes on
+  the original is rejected. The attacker and the repairer run as separate agent sessions: the attacker can't
+  edit `src/`, the repairer can't edit tests. Some attacks are held out from both, which is how the teach
+  page tells a real repair from one fitted to the known inputs. Our `adversary` agent already plays the
+  attacker; the missing piece is a held-out set it never sees.
+- **Evals.** Grade the outcome, not the text: apply the patch in a clean copy, run hidden tests with the
+  grader's own runner, and refuse a patch that edits tests, the runner or config (and read every new file,
+  since a setup file can patch the code under test). Score a grader like a classifier, against labelled
+  attempts, counting false accepts and false rejects. Check a model grader the same way, more than once. And
+  **pass^k**: the poller adjudicates unattended 96 times a day, so a 99% per-run rate still means about one
+  bad run a day (0.99^96 ≈ 38% chance of a clean day). The gold-set audit should report that number, not just
+  the per-run rate. The debrief adds that model graders found a real race the hidden tests missed: use them
+  to find gaps, then write each gap down as a test.
+- **State machines.** The Decider pattern: a pure `decide(state, command)` returns a decision, `evolve`
+  applies it, `step` does both. With no clock or I/O, a property test can run tens of thousands of command
+  sequences a second. The server is then checked for linearizability against that model. In the debrief, a
+  reviewer saw a race and dismissed it because no written rule forbade it; telling reviewers that requests can
+  overlap made even the small model find all three races.
+- **Replay.** Read time, randomness and service replies through interfaces, record the values in order (the
+  tape), and replay them on a fresh instance. A report is the tape plus requests, replies and a snapshot to
+  start from (snapshot plus log, because a log of everything grows without end). Strip personal data and set
+  a retention limit before sharing. For us: record the FR and Regulations.gov replies a poll cycle saw, so a
+  bad window can be replayed exactly.
+- **Telemetry.** Diagnose from traces before reading the source. Expected refusals are not bugs: the
+  Regulations.gov 429s behind our alert flaps are exactly that, and should be recorded as an expected outcome
+  rather than an error. Use OpenTelemetry's standard attribute names where one exists and our own
+  (`docketclock.ocd_id`, `docketclock.source`) for the rest. Sampling decides whether evidence still exists,
+  so keep every trace that ends in an error. Adding a log field after an incident costs a deploy per question.
+
 ## Order of the next steps
 
-1. **Test runner** (rung 5). Switch the `&&` chain to `node --test` (or a glob runner), so every suite runs
-   and reports. Today a failure in suite 74 hides suites 75–86. Small, and it unblocks Stryker.
-2. **Branded ids** (rung 2). `OcdId` is a plain `string` alias, which is why the linter could delete five
+1. **Branded ids** (rung 2). `OcdId` is a plain `string` alias, which is why the linter could delete five
    `as OcdId` casts as no-ops. Brand `OcdId`, FR document numbers, Regs document ids and observation ids in
    `@yokel/contracts`, so swapping two of them is a compile error.
-3. **Mutation testing** (rung 6). StrykerJS, nightly, on the pure core: `reconcile/reconcile.ts`,
-   `reconcile/extract.ts`, `reconcile/eastern-date.ts`, the amendment parser and `rulebox/`. Report the
+2. **Mutation testing** (rung 6). StrykerJS, incremental on each PR and full nightly, on the pure core:
+   `reconcile/reconcile.ts`, `reconcile/extract.ts`, `reconcile/eastern-date.ts`, the amendment parser and `rulebox/`. Report the
    surviving mutants; set the bar after the first run, not before.
-4. **Property tests** (rung 7). `fast-check`: Eastern-date conversion round-trips across DST edges;
+3. **Property tests** (rung 7). `fast-check`: Eastern-date conversion round-trips across DST edges;
    `reconcile` is independent of observation order; confidence is never `high` when the sources disagree;
    a pinned close always wins while honored.
-5. **TypeScript 7 + `@effect/tsgo`** (rungs 3–4). Its strict preset catches Effect-specific misuse
+4. **TypeScript 7 + `@effect/tsgo`** (rungs 3–4). Its strict preset catches Effect-specific misuse
    (`floating-effect`, `global-error-in-effect-failure`, `try-catch-in-effect-gen`). It needs the TS 7
    compiler, so it's an upgrade on its own.
-6. **State-machine model** (rung 10). The window lifecycle (open, extended, closed, reopened, withdrawn) and
+5. **State-machine model** (rung 10). The window lifecycle (open, extended, closed, reopened, withdrawn) and
    the cycle lock, checked against generated sequences of overlapping operations.
+6. **Agent loop guardrails** (rungs 4, 8, 9). A Claude Code `PostToolUse` hook that runs oxlint on each
+   edited file; a held-out attack set the `adversary` agent never sees; and pass^k in the gold-set audit.
+7. **Stricter type rules** (rung 2). Ratchet `!`, type assertions and `@ts-expect-error` without a reason
+   to zero, add `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`, and add a
+   `test/types.ts` of refused calls.
