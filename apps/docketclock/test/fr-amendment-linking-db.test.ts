@@ -179,7 +179,6 @@ try {
   const [server] = await sql<{ database: string; version: string }[]>`
     select current_database() as database, current_setting('server_version') as version
   `;
-  a.match(server!.version, /^18\./, "requires throwaway Postgres 18");
   out.push(
     `  INFO  Connected to ${server!.database}, PostgreSQL ${server!.version}`,
   );

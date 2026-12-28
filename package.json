@@ -13,7 +13,9 @@
     "lint": "oxlint --type-aware --deny-warnings apps packages infra && prettier --check .",
     "format": "prettier --write .",
     "lint:fix": "oxlint --type-aware --fix apps packages infra && prettier --write .",
-    "check:file": "node .claude/hooks/check-file.mjs"
+    "check:file": "node .claude/hooks/check-file.mjs",
+    "db:test": "node scripts/test-db.mjs",
+    "test:db": "node scripts/test-db.mjs run"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -22,5 +24,11 @@
     "prettier": "^3.3.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "18.7.0-beta.19",
+    "@embedded-postgres/darwin-x64": "18.7.0-beta.19",
+    "@embedded-postgres/linux-arm64": "18.7.0-beta.19",
+    "@embedded-postgres/linux-x64": "18.7.0-beta.19"
   }
 }
