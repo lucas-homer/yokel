@@ -24,6 +24,7 @@
 import { createHash } from "node:crypto";
 import { evidenceRaw } from "../reconcile/review-evidence.js";
 import { canonicalize } from "../sources/payload.js";
+import type { OcdId } from "@yokel/contracts";
 
 export const FINGERPRINT_VERSION = "fp1";
 
@@ -34,7 +35,7 @@ export interface FingerprintInput {
   /** Set for a linked amendment's row (ADR 0016 §7): the amendment document's own window. */
   amendment_window?: string;
   raw?: unknown;
-  ocd_id?: string | null;
+  ocd_id?: OcdId | null;
   fr_document_number?: string | null;
   regs_document_id?: string | null;
   regs_object_id?: string | null;
@@ -101,7 +102,7 @@ export interface LedgerLine {
   run: string;
   policy: string;
   harness: string | null;
-  ocd_id: string;
+  ocd_id: OcdId;
   hashes: string[];
   /** Absent on lines written before fingerprints existed. */
   fingerprints?: string[];
@@ -109,7 +110,7 @@ export interface LedgerLine {
 }
 
 export interface CurrentEvidence {
-  ocd_id: string;
+  ocd_id: OcdId;
   policy: string;
   hashes: string[];
   fingerprints: string[];

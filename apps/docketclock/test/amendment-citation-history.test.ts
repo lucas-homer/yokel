@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import {
@@ -47,8 +47,8 @@ const FIX = join(
 const stored = JSON.parse(
   readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
 ) as Observation[];
-const A = "ocd-participation-window/federal/2026-18531";
-const B = "ocd-participation-window/federal/2026-19710";
+const A = OcdId.parse("ocd-participation-window/federal/2026-18531");
+const B = OcdId.parse("ocd-participation-window/federal/2026-19710");
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 const sql = createClient();
@@ -96,7 +96,7 @@ try {
   await insert({
     ...aFr,
     observation_id: "eeeeeeee-0000-4000-8000-000000000031",
-    ocd_id: "ocd-participation-window/federal/2026-29998",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2026-29998"),
     fr_document_number: "2026-29998",
     payload_hash: "c".repeat(64),
     fetched_at: "2026-09-21T00:00:00.000Z",

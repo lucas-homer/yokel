@@ -41,6 +41,7 @@ import {
   ObservationCandidateSchema,
   type ObservationCandidate,
 } from "./observation-candidate.js";
+import type { OcdId } from "@yokel/contracts";
 
 /** Pins the text-extraction rules below. Bump when govinfoPlainText / the section extractors change. */
 export const PARSER_VERSION = "govinfo-v1";
@@ -342,7 +343,7 @@ export async function govinfoSweepOnce(
 
   const rows = await sql<
     {
-      ocd_id: string;
+      ocd_id: OcdId;
       fr_document_number: string;
       publication_date: string;
       is_correction: boolean;

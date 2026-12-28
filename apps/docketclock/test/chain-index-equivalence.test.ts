@@ -24,6 +24,7 @@ import {
   type ChainCandidate,
   type ChainConflict,
 } from "../src/reconcile/chain.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -140,7 +141,9 @@ function corpus(
     const cit = citation(i);
     const t = pick(titles);
     cands.push({
-      ocd_id: `ocd-participation-window/federal/w${i % Math.max(1, n - 3)}`, // a few shared ocd_ids
+      ocd_id: OcdId.parse(
+        `ocd-participation-window/federal/w${i % Math.max(1, n - 3)}`,
+      ), // a few shared ocd_ids
       fr_observation_id: `obs-${i}`,
       fr_document_number: rnd() < 0.95 ? docNum(i) : null,
       // Dense: a few dockets shared by many candidates (stresses the docket bases). Sparse: production's

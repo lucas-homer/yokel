@@ -13,6 +13,7 @@
  *   point_in_time / moved       — memory questions from the Regulations.gov observation history
  * Multi-deadline notices are not here yet: their hand labels from the ADR 0017 measurement were not committed.
  */
+import type { OcdId } from "@yokel/contracts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +60,7 @@ function shuffled<T>(xs: T[], seed: number): T[] {
 }
 
 interface WindowRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_document_number: string | null;
   regs_document_id: string | null;
   docket_id: unknown;
@@ -175,7 +176,7 @@ async function main() {
     // ── post-close accuracy records ─────────────────────────────────────────────────────────────
     const misses = await sql<
       {
-        ocd_id: string;
+        ocd_id: OcdId;
         published_close_utc: Date;
         confidence_at_close: string;
         basis: string;
@@ -191,7 +192,7 @@ async function main() {
       from accuracy_records a where a.was_correct = false`;
     const routine = await sql<
       {
-        ocd_id: string;
+        ocd_id: OcdId;
         published_close_utc: Date;
         confidence_at_close: string;
       }[]
@@ -259,7 +260,7 @@ async function main() {
 
     // ── memory: Regulations.gov observation history ─────────────────────────────────────────────
     const hist = await sql<
-      { ocd_id: string; fetched_at: Date; end_date: string | null }[]
+      { ocd_id: OcdId; fetched_at: Date; end_date: string | null }[]
     >`
       select ocd_id, fetched_at, raw->'data'->'attributes'->>'commentEndDate' as end_date
       from observations
@@ -267,7 +268,7 @@ async function main() {
         and ocd_id in (select ocd_id from observations where source = 'regulations_gov' and ocd_id is not null
                        group by ocd_id having count(*) >= 3)
       order by ocd_id, fetched_at`;
-    const byWindow = new Map<string, { at: Date; day: string | null }[]>();
+    const byWindow = new Map<OcdId, { at: Date; day: string | null }[]>();
     for (const h of hist) {
       const list = byWindow.get(h.ocd_id) ?? [];
       list.push({
@@ -276,10 +277,10 @@ async function main() {
       });
       byWindow.set(h.ocd_id, list);
     }
-    const movedIds: string[] = [];
-    const stillIds: string[] = [];
+    const movedIds: OcdId[] = [];
+    const stillIds: OcdId[] = [];
     const pit = new Map<
-      string,
+      OcdId,
       { asOf: string; day: string; earliest: string }
     >();
     for (const [id, obs] of byWindow) {

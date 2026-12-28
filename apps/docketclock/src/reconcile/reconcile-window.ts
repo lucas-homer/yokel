@@ -28,9 +28,10 @@ import {
   type ReconcileOcdIdResult,
 } from "./persist.js";
 import { reconcile } from "./reconcile.js";
+import type { OcdId } from "@yokel/contracts";
 
 export class WindowFailure extends Data.TaggedError("WindowFailure")<{
-  readonly ocd_id: string;
+  readonly ocd_id: OcdId;
   /** the step that failed: its span name */
   readonly step: string;
   /** what that step threw; the Promise form rejects with exactly this */
@@ -46,7 +47,7 @@ export class WindowFailure extends Data.TaggedError("WindowFailure")<{
 /** Derive and persist one window. */
 export const reconcileWindow = (
   sql: Sql,
-  ocdId: string,
+  ocdId: OcdId,
   now: Date = new Date(),
 ): Effect.Effect<ReconcileOcdIdResult, WindowFailure> => {
   const failed = (step: string) => (cause: unknown) =>
@@ -119,7 +120,7 @@ export const reconcileWindow = (
  */
 export function reconcileOcdId(
   sql: Sql,
-  ocdId: string,
+  ocdId: OcdId,
   now: Date = new Date(),
 ): Promise<ReconcileOcdIdResult> {
   return runAmbient(

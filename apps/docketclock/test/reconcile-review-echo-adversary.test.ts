@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { reconcile, type ReconcileResult } from "../src/reconcile/reconcile.js";
 import { frCloseDateToUtcInstant } from "../src/reconcile/eastern-date.js";
 import { portalCloseEchoPreservesPin } from "../src/reconcile/review-evidence.js";
@@ -48,7 +48,7 @@ function assert(name: string, cond: boolean, detail = "") {
 const produced: { label: string; r: ReconcileResult }[] = [];
 
 // ── synthetic chain builders (echo-test conventions) ─────────────────────────────────────────────────
-const OCD = "ocd-participation-window/federal/2026-08826";
+const OCD = OcdId.parse("ocd-participation-window/federal/2026-08826");
 const NOW = new Date("2026-10-18T06:13:26Z");
 let idSeq = 0;
 function source(
@@ -806,7 +806,7 @@ const fixture = JSON.parse(
   await readFile(join(HERE, "fixtures", "review-echo-histories.json"), "utf8"),
 ) as { exported_at: string; observations: Observation[] };
 const EXPORTED_AT = new Date(fixture.exported_at);
-const historyByOcd = new Map<string, Observation[]>();
+const historyByOcd = new Map<OcdId, Observation[]>();
 for (const o of fixture.observations) {
   const list = historyByOcd.get(o.ocd_id) ?? [];
   list.push(o);

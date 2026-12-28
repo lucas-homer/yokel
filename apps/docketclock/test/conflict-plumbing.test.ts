@@ -29,6 +29,7 @@ import { parseRegsObservation } from "../src/sources/regulations-gov.js";
 import { ingestObservation } from "../src/ingest/observe.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
 import { listConflicts } from "../src/api/queries.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -89,7 +90,7 @@ try {
   // ── 1. DEDUP under the widened key ──────────────────────────────────────────────────────────────────
   // A withdrawn-vs-open pair → CONFLICTING + a cross_source conflict row. Re-running reconcile on the
   // SAME pair must UPSERT (no duplicate; detected_at preserved) — proves ocd_id_b='' collapses the key.
-  const OCD_DEDUP = "ocd-participation-window/federal/2025-77701";
+  const OCD_DEDUP = OcdId.parse("ocd-participation-window/federal/2025-77701");
   {
     const frC = {
       ...frFixture,
@@ -157,8 +158,8 @@ try {
   // Seed a CONFLICTING cross_source on OCD_RET, then inject a synthetic OPEN cross_window row whose side A
   // is the SAME ocd_id. A not-conflicting re-derive of OCD_RET must retire the cross_source row but leave
   // the cross_window row LIVE (the supersede + resolve sweeps both carry conflict_scope='cross_source').
-  const OCD_RET = "ocd-participation-window/federal/2025-33301";
-  const OCD_RET_B = "ocd-participation-window/federal/2025-33302";
+  const OCD_RET = OcdId.parse("ocd-participation-window/federal/2025-33301");
+  const OCD_RET_B = OcdId.parse("ocd-participation-window/federal/2025-33302");
   {
     const frR = {
       ...frFixture,
@@ -175,7 +176,7 @@ try {
     });
     await reconcileOcdId(sql, OCD_RET, NOW);
 
-    const openCount = async (ocd: string) =>
+    const openCount = async (ocd: OcdId) =>
       (
         await sql<{ count: string }[]>`
           select count(*)::text as count from conflict_records
@@ -258,7 +259,7 @@ try {
 
     // An unrelated id must not leak any cross_source row (those have ocd_id_b='').
     const unrelated = await listConflicts(sql, {
-      ocdId: "ocd-participation-window/federal/2025-00000",
+      ocdId: OcdId.parse("ocd-participation-window/federal/2025-00000"),
     });
     assert(
       "EITHER-SIDE: an unrelated id matches nothing (cross_source ocd_id_b='' never equals a real id)",
@@ -278,7 +279,7 @@ try {
     // cross_source rows carry the ocd_id_b='' sentinel, a naive `ocd_id_b = $1` with $1='' would match
     // EVERY cross_source row — publishing a foreign, scoped-looking feed (the forbidden "fake certainty").
     // Pre-Slice-1 an empty filter matched nothing (total=0); that honest behavior must be preserved.
-    const emptyFilter = await listConflicts(sql, { ocdId: "" });
+    const emptyFilter = await listConflicts(sql, { ocdId: "" as OcdId });
     assert(
       "EITHER-SIDE: an empty ocd_id filter matches nothing (must NOT leak the '' sentinel rows)",
       emptyFilter.total === 0 && emptyFilter.rows.length === 0,

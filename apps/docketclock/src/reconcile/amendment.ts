@@ -19,10 +19,11 @@
  * Each rule is a named, exported predicate so it is tested on its own.
  */
 import type { LinkBasis } from "./chain.js";
+import type { OcdId } from "@yokel/contracts";
 
 /** One deterministically linked amendment B of an original A — everything the resolver may read. */
 export interface AmendmentEvidence {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_document_number: string;
   fr_observation_id: string;
   govinfo_observation_id: string | null;

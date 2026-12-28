@@ -1,3 +1,4 @@
+import type { OcdId } from "@yokel/contracts";
 /**
  * Agent-vs-DocketClock benchmark — shared shapes (design: the "Agent vs DocketClock: test design" doc).
  *
@@ -26,7 +27,7 @@ export interface Item {
   stratum: Stratum;
   /** "lookup" questions can be rebuilt from live sources; "memory" ones need someone who was watching. */
   family: "lookup" | "memory";
-  ocd_id: string;
+  ocd_id: OcdId;
   question: string;
   expect: Expectation;
   refs: {

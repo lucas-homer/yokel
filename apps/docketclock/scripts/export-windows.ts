@@ -18,6 +18,7 @@
  *       …              export:windows -- --out /path/to/windows.jsonl
  *       (DATABASE_URL via the usual local port-forward of svc/docketclock-pg-rw)
  */
+import type { OcdId } from "@yokel/contracts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +36,7 @@ const OUT_PATH: string =
   (outFlag !== -1 ? process.argv[outFlag + 1] : undefined) ?? DEFAULT_OUT;
 
 interface WindowExportRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_document_number: string | null;
   regs_document_id: string | null;
   docket_id: string[];

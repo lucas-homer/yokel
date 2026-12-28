@@ -13,6 +13,7 @@
  *   • GET /v1/windows ?q (stemmed, relevance-ordered, total honest), ?agency (name or id), ?topic, the
  *     `subject` block on list + detail, and null subject when nothing carried one.
  */
+import { makeOcdId } from "@yokel/contracts";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,7 @@ const regsFixture = JSON.parse(
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
 const NOW = new Date("2026-06-01T00:00:00Z");
-const ocd = (n: string) => `ocd-participation-window/federal/${n}`;
+const ocd = (n: string) => makeOcdId({ frDocNum: n });
 const cloneRegs = () =>
   JSON.parse(JSON.stringify(regsFixture)) as typeof regsFixture;
 

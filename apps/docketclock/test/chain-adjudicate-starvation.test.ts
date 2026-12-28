@@ -24,7 +24,11 @@
  * DB-backed; SKIPPED (with notice) when DATABASE_URL is unset. Repo test style: hand-rolled assert,
  * out[] accumulator, failures counter, process.exit.
  */
-import type { AdjudicationInput, AdjudicationVerdict } from "@yokel/contracts";
+import {
+  type AdjudicationInput,
+  type AdjudicationVerdict,
+  OcdId,
+} from "@yokel/contracts";
 import type { Adjudicator } from "../src/adjudicator/port.js";
 import { RULEBOOK_VERSION } from "../src/rulebox/index.js";
 
@@ -103,7 +107,7 @@ async function seedWindow(opts: {
   commentsCloseOn: string;
   action: string;
   dates: string;
-}): Promise<string> {
+}): Promise<OcdId> {
   const raw: Record<string, unknown> = {
     document_number: opts.docNum,
     type: "Notice",
@@ -118,7 +122,7 @@ async function seedWindow(opts: {
   };
   const cand = parseFrObservation(raw);
   await ingestObservation(sql, cand);
-  const ocdId = `ocd-participation-window/federal/${opts.docNum}`;
+  const ocdId = OcdId.parse(`ocd-participation-window/federal/${opts.docNum}`);
   await reconcileOcdId(sql, ocdId, NOW);
   return ocdId;
 }
@@ -128,7 +132,7 @@ async function seedAmbiguousPair(
   docket: string,
   aDoc: string,
   bDoc: string,
-): Promise<string> {
+): Promise<OcdId> {
   await seedWindow({
     docNum: aDoc,
     docketIds: [docket],
@@ -148,7 +152,7 @@ async function seedAmbiguousPair(
     dates:
       "The comment period is extended. Comments now due September 15, 2026.",
   });
-  return `ocd-participation-window/federal/${bDoc}`;
+  return OcdId.parse(`ocd-participation-window/federal/${bDoc}`);
 }
 
 try {
@@ -301,7 +305,7 @@ try {
     const pairs = [];
     for (let i = 0; i < N; i++) {
       const a = {
-        ocd_id: `ocd-participation-window/federal/TA-${i}`,
+        ocd_id: OcdId.parse(`ocd-participation-window/federal/TA-${i}`),
         fr_observation_id: `obs-A-${i}`,
         fr_document_number: `2025-TA${i}`,
         docket_ids: [`DK-${i}`],
@@ -324,7 +328,7 @@ try {
       };
       const b = {
         ...a,
-        ocd_id: `ocd-participation-window/federal/TB-${i}`,
+        ocd_id: OcdId.parse(`ocd-participation-window/federal/TB-${i}`),
         fr_observation_id: `obs-B-${i}`,
         fr_document_number: `2025-TB${i}`,
         rin: `2040-Z${i}`,

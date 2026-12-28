@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
@@ -48,8 +48,8 @@ const FIX = join(
 const stored = JSON.parse(
   readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
 ) as Observation[];
-const A = "ocd-participation-window/federal/2026-18481";
-const B = "ocd-participation-window/federal/2026-20328";
+const A = OcdId.parse("ocd-participation-window/federal/2026-18481");
+const B = OcdId.parse("ocd-participation-window/federal/2026-20328");
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 const sql = createClient();
@@ -66,7 +66,7 @@ async function insert(o: Observation) {
        ${o.is_withdrawal}, ${o.is_reopening}, ${sql.json(o.raw as never)})
   `;
 }
-const hashesOf = async (ocdId: string) =>
+const hashesOf = async (ocdId: OcdId) =>
   (await reviewShow(sql, ocdId, { now: NOW })).sources.map(
     (s) => s.payload_hash,
   );

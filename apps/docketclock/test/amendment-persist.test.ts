@@ -20,7 +20,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -65,7 +65,8 @@ const stored = JSON.parse(
 ) as Observation[];
 const govHtml = (doc: string) =>
   readFileSync(join(FIX, "govinfo", `${doc}.htm`), "utf8");
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 const CENSUS = ocd("2026-18481");

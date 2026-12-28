@@ -21,7 +21,11 @@
  * Pure attacks run anywhere. The consult/cache attacks (I3 isolation, I6) need PG18 and are SKIPPED when
  * DATABASE_URL is unset. Repo test style: hand-rolled assert, out[] accumulator, failures counter, exit.
  */
-import type { AdjudicationInput, AdjudicationVerdict } from "@yokel/contracts";
+import {
+  type AdjudicationInput,
+  type AdjudicationVerdict,
+  OcdId,
+} from "@yokel/contracts";
 import {
   buildChainConflict,
   chainAmbiguousPairs,
@@ -48,7 +52,7 @@ const NOW = new Date("2026-06-01T00:00:00Z");
 
 function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
-    ocd_id: "ocd-participation-window/federal/2025-00001",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00001"),
     fr_observation_id: "obs-A",
     fr_document_number: "2025-00001",
     docket_ids: ["EPA-HQ-OW-2025-0001"],
@@ -75,7 +79,7 @@ function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
 
 function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
-    ocd_id: "ocd-participation-window/federal/2025-00002",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00002"),
     fr_observation_id: "obs-B",
     fr_document_number: "2025-00002",
     docket_ids: ["EPA-HQ-OW-2025-0001"],
@@ -159,7 +163,7 @@ function spyAdjudicator(
 // chainAmbiguousPairs is pure: double call + shuffled input ⇒ byte-identical (stable sort).
 {
   const a1 = original({
-    ocd_id: "ocd-participation-window/federal/2024-30637",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
     fr_observation_id: "obs-A1",
     fr_document_number: "2024-30637",
     docket_ids: ["D1"],
@@ -167,7 +171,7 @@ function spyAdjudicator(
     publication_date: "2024-12-26",
   });
   const a2 = original({
-    ocd_id: "ocd-participation-window/federal/2025-00734",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
     fr_observation_id: "obs-A2",
     fr_document_number: "2025-00734",
     docket_ids: ["D2"],
@@ -309,7 +313,7 @@ function nDistinctAmbiguousPairs(
   const pairs: { a: ChainCandidate; b: ChainCandidate }[] = [];
   for (let i = 0; i < n; i++) {
     const a = original({
-      ocd_id: `ocd-participation-window/federal/A-${i}`,
+      ocd_id: OcdId.parse(`ocd-participation-window/federal/A-${i}`),
       fr_observation_id: `obs-A-${i}`,
       fr_document_number: `2025-A${i}`,
       docket_ids: [`DOCK-${i}`],
@@ -317,7 +321,7 @@ function nDistinctAmbiguousPairs(
       title: `Original notice ${i}; request for comments`,
     });
     const b = amendment({
-      ocd_id: `ocd-participation-window/federal/B-${i}`,
+      ocd_id: OcdId.parse(`ocd-participation-window/federal/B-${i}`),
       fr_observation_id: `obs-B-${i}`,
       fr_document_number: `2025-B${i}`,
       docket_ids: [`DOCK-${i}`],
@@ -442,7 +446,8 @@ try {
       "I3 isolation: the surviving link is the affirmed pair (B-1), never the thrown pair (B-0)",
       !!res &&
         res.links.length === 1 &&
-        res.links[0]!.ocd_id_b === "ocd-participation-window/federal/B-1",
+        res.links[0]!.ocd_id_b ===
+          OcdId.parse("ocd-participation-window/federal/B-1"),
       res && res.links[0] ? res.links[0].ocd_id_b : "none",
     );
   }
@@ -539,7 +544,8 @@ try {
         r2.llmLinked === 1 && // only pair0 (cached affirm) links
         spy2.calls === 1 && // only pair1 reached the adjudicator (pair0 was a cache hit)
         r2.links.length === 1 &&
-        r2.links[0]!.ocd_id_b === "ocd-participation-window/federal/B-0",
+        r2.links[0]!.ocd_id_b ===
+          OcdId.parse("ocd-participation-window/federal/B-0"),
       JSON.stringify({
         cacheHits: r2.cacheHits,
         llmCalls: r2.llmCalls,

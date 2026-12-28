@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { reconcile } from "../src/reconcile/reconcile.js";
 
-const OCD = "ocd-participation-window/federal/2026-16965";
+const OCD = OcdId.parse("ocd-participation-window/federal/2026-16965");
 const NOW = new Date("2026-09-23T00:00:00Z");
 function source(
   source: Observation["source"],

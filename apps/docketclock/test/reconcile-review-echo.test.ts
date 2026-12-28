@@ -28,7 +28,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { HumanReviewVerdict, type Observation } from "@yokel/contracts";
+import { HumanReviewVerdict, type Observation, OcdId } from "@yokel/contracts";
 import { reconcile } from "../src/reconcile/reconcile.js";
 import { frCloseDateToUtcInstant } from "../src/reconcile/eastern-date.js";
 
@@ -42,7 +42,7 @@ function assert(name: string, cond: boolean, detail = "") {
 }
 
 // ── synthetic chain builders (freshness-test conventions) ────────────────────────────────────────────
-const OCD = "ocd-participation-window/federal/2026-08826";
+const OCD = OcdId.parse("ocd-participation-window/federal/2026-08826");
 const NOW = new Date("2026-10-18T06:13:26Z");
 function source(
   src: Observation["source"],

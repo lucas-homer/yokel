@@ -36,6 +36,7 @@ import {
   reviewShow,
 } from "../src/review/core.js";
 import type { HonoredVerdict } from "../src/reconcile/reconcile.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -66,8 +67,8 @@ const regsFixture = JSON.parse(
   ),
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
-const OCD = "ocd-participation-window/federal/2025-02910";
-const OCD_CLEAN = "ocd-participation-window/federal/2025-55555";
+const OCD = OcdId.parse("ocd-participation-window/federal/2025-02910");
+const OCD_CLEAN = OcdId.parse("ocd-participation-window/federal/2025-55555");
 const T0 = new Date("2026-09-02T00:00:00Z");
 
 // ── honoredIsThisWrite (pure) — the dedupe-path identity rule from review round 1 ───────────────────

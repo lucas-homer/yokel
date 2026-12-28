@@ -32,6 +32,7 @@ import {
   HumanReviewVerdict,
   Observation,
   type HumanReviewVerdict as HumanReviewVerdictT,
+  OcdId,
 } from "@yokel/contracts";
 import { RECONCILER_VERSION } from "../src/reconcile/reconcile.js";
 import { createClient } from "../src/db/client.js";
@@ -62,7 +63,7 @@ const regsFixture = JSON.parse(
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
 const NOW = new Date("2026-06-01T00:00:00Z");
-const OCD = "ocd-participation-window/federal/2025-02910";
+const OCD = OcdId.parse("ocd-participation-window/federal/2025-02910");
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 const sql = createClient();
@@ -312,7 +313,7 @@ try {
   );
 
   // ── RETIRE + RESURFACE on a CONFLICTING pair (explicit fetched_at stamps — no wall-clock races) ─────
-  const OCD_B = "ocd-participation-window/federal/2025-66666";
+  const OCD_B = OcdId.parse("ocd-participation-window/federal/2025-66666");
   const frB = {
     ...parseFrObservation({
       ...frFixture,

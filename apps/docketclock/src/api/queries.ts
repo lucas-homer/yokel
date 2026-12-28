@@ -30,6 +30,7 @@ import {
   ParticipationWindow,
 } from "@yokel/contracts";
 import type { Sql } from "../db/client.js";
+import type { OcdId } from "@yokel/contracts";
 
 /** Default page size + the hard cap (the architecture's paginated list contract). */
 export const DEFAULT_LIMIT = 50;
@@ -84,7 +85,7 @@ export interface WindowFilters {
 }
 
 interface WindowRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_document_number: string | null;
   regs_document_id: string | null;
   regs_object_id: string | null;
@@ -288,7 +289,7 @@ export async function listWindows(
 /** getWindow — one window by ocd_id (the exact public key), contract-parsed + its subject, or null. */
 export async function getWindow(
   sql: Sql,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<WindowWithSubject | null> {
   const rows = await sql<(WindowRow & SubjectCols)[]>`
     select ${windowSelect(sql)}
@@ -302,7 +303,7 @@ export async function getWindow(
 
 interface ObservationRow {
   observation_id: string;
-  ocd_id: string;
+  ocd_id: OcdId;
   source: string;
   fr_document_number: string | null;
   regs_document_id: string | null;
@@ -326,7 +327,7 @@ interface ObservationRow {
  */
 export async function getWindowObservations(
   sql: Sql,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<Observation[]> {
   const rows = await sql<ObservationRow[]>`
     select observation_id, ocd_id, source, fr_document_number, regs_document_id, regs_object_id,
@@ -348,13 +349,13 @@ export async function getWindowObservations(
 // ── conflicts (the published proof feed) ────────────────────────────────────────────────────────────
 
 export interface ConflictFilters {
-  ocdId?: string;
+  ocdId?: OcdId;
   limit?: number;
   offset?: number;
 }
 
 interface ConflictRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   observation_a_id: string;
   observation_b_id: string;
   source_a: string;
@@ -365,7 +366,7 @@ interface ConflictRow {
   // #31 cross-window fields. ocd_id_b is NOT NULL at the DB level (DEFAULT '' = "no side B"), so it is
   // never null HERE; the '' sentinel is mapped back to the contract's null on read (see toConflict).
   conflict_scope: string;
-  ocd_id_b: string;
+  ocd_id_b: OcdId;
   govinfo_url_b: string | null;
   // NOTE: resolved_at is deliberately NOT selected — it is the server-side retirement marker, NOT part
   // of the contract ConflictRecord. The feed publishes only LIVE conflicts (resolved_at IS NULL).

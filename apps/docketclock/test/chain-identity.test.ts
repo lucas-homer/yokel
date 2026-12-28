@@ -43,6 +43,7 @@ import {
   extractCorrectionBody,
   extractDatesSection,
 } from "../src/sources/govinfo.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -82,7 +83,8 @@ const govText = (doc: string, correction: boolean) => {
   );
   return correction ? extractCorrectionBody(t) : extractDatesSection(t);
 };
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 /** A candidate from the STORED latest FR row (falls back to the live FR JSON when never ingested). */

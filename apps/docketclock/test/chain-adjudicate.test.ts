@@ -23,7 +23,11 @@
  * The whole file needs the DB; it is SKIPPED (with a notice) when DATABASE_URL is unset. Repo test style:
  * hand-rolled assert, out[] accumulator, failures counter, process.exit.
  */
-import type { AdjudicationInput, AdjudicationVerdict } from "@yokel/contracts";
+import {
+  type AdjudicationInput,
+  type AdjudicationVerdict,
+  OcdId,
+} from "@yokel/contracts";
 import { RULEBOOK_VERSION } from "../src/rulebox/index.js";
 import type { Adjudicator } from "../src/adjudicator/port.js";
 
@@ -97,7 +101,7 @@ async function seedWindow(opts: {
   action: string;
   title?: string;
   dates: string;
-}): Promise<string> {
+}): Promise<OcdId> {
   const raw: Record<string, unknown> = {
     document_number: opts.docNum,
     type: "Notice",
@@ -112,7 +116,7 @@ async function seedWindow(opts: {
   };
   const cand = parseFrObservation(raw);
   await ingestObservation(sql, cand);
-  const ocdId = `ocd-participation-window/federal/${opts.docNum}`;
+  const ocdId = OcdId.parse(`ocd-participation-window/federal/${opts.docNum}`);
   await reconcileOcdId(sql, ocdId, NOW);
   return ocdId;
 }
@@ -138,7 +142,7 @@ async function seedAmbiguousPair(
   docket: string,
   aDoc: string,
   bDoc: string,
-): Promise<[string, string]> {
+): Promise<[OcdId, OcdId]> {
   const A = await seedWindow({
     docNum: aDoc,
     docketIds: [docket],
@@ -418,14 +422,14 @@ try {
     await reset();
     const N = 5;
     const cap = 2;
-    const bDocs: string[] = [];
+    const bDocs: OcdId[] = [];
     for (let i = 0; i < N; i++) {
       // Distinct dockets so each is a distinct ambiguous pair / content hash. Ascending doc numbers so the
       // deterministic sort order is stable and the "beyond the first cap" pairs are well-defined.
       const aDoc = `2026-340${10 + i}`;
       const bDoc = `2026-340${50 + i}`;
       await seedAmbiguousPair(`EPA-HQ-STARVE-00${i}`, aDoc, bDoc);
-      bDocs.push(`ocd-participation-window/federal/${bDoc}`);
+      bDocs.push(OcdId.parse(`ocd-participation-window/federal/${bDoc}`));
     }
     const spy = spyAdjudicator("spy:affirm", {
       classification: "affirm",

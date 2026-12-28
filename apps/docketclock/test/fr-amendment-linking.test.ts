@@ -6,7 +6,7 @@ import { strict as a } from "node:assert";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import type {
   AmendmentEvidence,
   AmendmentOutcome,
@@ -44,7 +44,8 @@ const NOW = new Date("2026-10-20T12:00:00Z");
 const stored: Observation[] = JSON.parse(
   readFileSync(join(ROOT, "stored/observations.json"), "utf8"),
 );
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const observations = (doc: string) =>
   stored.filter((o) => o.ocd_id === ocd(doc));
 const api = (doc: string) =>

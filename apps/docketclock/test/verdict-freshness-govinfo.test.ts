@@ -22,7 +22,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -57,7 +57,8 @@ const hr = JSON.parse(
     "utf8",
   ),
 ) as Observation[];
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 const DOCS = ["2026-18297", "2026-15026"];
 const govRow = (doc: string) =>

@@ -20,6 +20,7 @@ import {
   type AmendmentEvidence,
   type AmendmentInputs,
 } from "../src/reconcile/amendment.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -39,7 +40,9 @@ let seq = 0;
 function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
   seq++;
   return {
-    ocd_id: `ocd-participation-window/federal/2026-3${String(seq).padStart(4, "0")}`,
+    ocd_id: OcdId.parse(
+      `ocd-participation-window/federal/2026-3${String(seq).padStart(4, "0")}`,
+    ),
     fr_document_number: `2026-3${String(seq).padStart(4, "0")}`,
     fr_observation_id: `00000000-0000-4000-8000-0000000030${String(seq).padStart(2, "0")}`,
     govinfo_observation_id: null,

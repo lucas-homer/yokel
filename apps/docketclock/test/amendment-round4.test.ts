@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import {
   commentDeadlines,
   corroborateAmendedClose,
@@ -43,7 +43,9 @@ let seq = 0;
 const ev = (over: Partial<AmendmentEvidence> = {}): AmendmentEvidence => {
   seq++;
   return {
-    ocd_id: `ocd-participation-window/federal/2026-5${String(seq).padStart(4, "0")}`,
+    ocd_id: OcdId.parse(
+      `ocd-participation-window/federal/2026-5${String(seq).padStart(4, "0")}`,
+    ),
     fr_document_number: `2026-5${String(seq).padStart(4, "0")}`,
     fr_observation_id: `00000000-0000-4000-8000-0000000050${String(seq).padStart(2, "0")}`,
     govinfo_observation_id: null,
@@ -214,7 +216,10 @@ const reading = (t: string) => JSON.stringify(commentDeadlines(t));
   );
   const census = (
     JSON.parse(readFileSync(FIX, "utf8")) as Observation[]
-  ).filter((o) => o.ocd_id === "ocd-participation-window/federal/2026-18481");
+  ).filter(
+    (o) =>
+      o.ocd_id === OcdId.parse("ocd-participation-window/federal/2026-18481"),
+  );
   const NOW = new Date("2026-10-27T12:00:00Z");
   const wrongParse: AmendmentOutcome = resolveAmendedClose(
     {

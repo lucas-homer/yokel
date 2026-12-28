@@ -50,6 +50,7 @@ import {
   stampChecked,
 } from "../src/poll/cursor.js";
 import { pollRegsOnce, type PollDeps } from "../src/poll/poll.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -368,7 +369,7 @@ try {
 
     const DOC = "WD-DOC-0001";
     const FRNUM = "2025-99918";
-    const OCD = `ocd-participation-window/federal/${FRNUM}`;
+    const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 
     // FR counterpart reading OPEN (a future date-only close) so withdrawn-vs-open is CONFLICTING.
     const frRaw = {
@@ -479,7 +480,7 @@ try {
 
     const DOC = "FRESH-0001";
     const FRNUM = "2025-99919";
-    const OCD = `ocd-participation-window/federal/${FRNUM}`;
+    const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
     const openDetail = regsDetail(DOC, FRNUM, {
       commentEndDate: "2026-07-15T12:00:00Z",
       withinCommentPeriod: true,
@@ -649,7 +650,7 @@ try {
 
     const DOC = "HEAL-0001";
     const FRNUM = "2025-99931";
-    const OCD = `ocd-participation-window/federal/${FRNUM}`;
+    const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 
     // FR counterpart reading OPEN so the withdrawn re-derive is CONFLICTING withdrawn_vs_open.
     const frRaw = {
@@ -759,7 +760,7 @@ try {
 
     const DOC = "STALE-0001";
     const FRNUM = "2025-99932";
-    const OCD = `ocd-participation-window/federal/${FRNUM}`;
+    const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
     const openDetail = regsDetail(DOC, FRNUM, {
       commentEndDate: "2026-09-15T12:00:00Z",
       withinCommentPeriod: true,
@@ -858,7 +859,7 @@ try {
       });
       await reconcileOcdId(
         sql,
-        `ocd-participation-window/federal/${frnum}`,
+        OcdId.parse(`ocd-participation-window/federal/${frnum}`),
         new Date("2026-05-01T00:00:00Z"),
       );
     }
@@ -933,7 +934,7 @@ try {
       });
       await reconcileOcdId(
         sql,
-        `ocd-participation-window/federal/${frnum}`,
+        OcdId.parse(`ocd-participation-window/federal/${frnum}`),
         new Date("2026-05-01T00:00:00Z"),
       );
     }
@@ -960,7 +961,7 @@ try {
       });
       await reconcileOcdId(
         sql,
-        `ocd-participation-window/federal/${frnum}`,
+        OcdId.parse(`ocd-participation-window/federal/${frnum}`),
         new Date("2026-05-01T00:00:00Z"),
       );
     }
@@ -990,7 +991,7 @@ try {
       });
       await reconcileOcdId(
         sql,
-        `ocd-participation-window/federal/${frnum}`,
+        OcdId.parse(`ocd-participation-window/federal/${frnum}`),
         new Date("2026-05-01T00:00:00Z"),
       );
     }
@@ -1651,7 +1652,7 @@ try {
 
     const DOC = "FR-ONLY-DOC-0001";
     const FRNUM = "2025-99933";
-    const OCD = `ocd-participation-window/federal/${FRNUM}`;
+    const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 
     // FR observation reading OPEN with a regulations_dot_gov_info.document_id linking to DOC, and ZERO
     // regulations_gov observations. The fixture already carries regulations_dot_gov_info; override its id.

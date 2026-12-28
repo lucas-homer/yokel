@@ -37,9 +37,10 @@ import {
   type ChainReconcileOnceOptions,
   type ChainReconcileOnceResult,
 } from "./persist.js";
+import type { OcdId } from "@yokel/contracts";
 
 interface CandidateRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_observation_id: string;
   is_extension: boolean;
   is_correction: boolean;

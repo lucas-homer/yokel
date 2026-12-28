@@ -25,6 +25,7 @@
  * Run:  DATABASE_URL=… pnpm --filter @yokel/docketclock export:accuracy-miss -- <ocd_id> [--version N] [--force]
  *       (DATABASE_URL via the usual local port-forward of the docketclock Postgres)
  */
+import { OcdId } from "@yokel/contracts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +56,7 @@ if (!ocdIdArg) {
   process.exit(1);
 }
 // Re-bound so the narrowing survives into the hoisted main() below.
-const ocdId: string = ocdIdArg;
+const ocdId: OcdId = OcdId.parse(ocdIdArg);
 // A reopened-and-reclosed window carries MULTIPLE watch versions, each a distinct claim
 // (adversary RB-2): silently exporting the latest could snapshot a different claim than the miss
 // the operator meant to pin — so when several exist the version must be chosen explicitly.

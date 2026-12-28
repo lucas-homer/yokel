@@ -35,6 +35,7 @@ import {
   reviewLog,
   reviewShow,
 } from "../src/review/core.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -65,7 +66,7 @@ const regsFixture = JSON.parse(
   ),
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
-const OCD = (n: string) => `ocd-participation-window/federal/${n}`;
+const OCD = (n: string) => OcdId.parse(`ocd-participation-window/federal/${n}`);
 const OCD_A = OCD("2025-02910"); // legacy human pin, then an agent pin (superseded → honored)
 const OCD_B = OCD("2025-55555"); // clean, never reviewed — must appear nowhere
 const OCD_C = OCD("2025-77777"); // escalated by a human — parked
@@ -109,7 +110,7 @@ async function seed(docNum: string, frClose: string, regsEnd: string) {
   });
   await reconcileOcdId(sql, OCD(docNum), T0);
 }
-async function latestHashes(ocdId: string): Promise<string[]> {
+async function latestHashes(ocdId: OcdId): Promise<string[]> {
   return (await reviewShow(sql, ocdId)).sources.map((s) => s.payload_hash);
 }
 
@@ -361,7 +362,7 @@ try {
       all.entries[4]!.ocd_id === OCD_E &&
       all.entries[4]!.standing === "honored",
   );
-  const standing = (ocdId: string, operator: string) =>
+  const standing = (ocdId: OcdId, operator: string) =>
     all.entries.find(
       (e) =>
         e.ocd_id === ocdId &&

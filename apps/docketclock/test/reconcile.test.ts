@@ -23,7 +23,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ParticipationWindow, type Observation } from "@yokel/contracts";
+import { ParticipationWindow, type Observation, OcdId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { parseFrObservation } from "../src/sources/federal-register.js";
@@ -108,7 +108,7 @@ function regsObs(
   } as Observation;
 }
 
-const OCD = "ocd-participation-window/federal/2025-02910";
+const OCD = OcdId.parse("ocd-participation-window/federal/2025-02910");
 
 function parses(name: string, w: unknown): void {
   const r = ParticipationWindow.safeParse(w);
@@ -713,7 +713,7 @@ await rejects(
     reconcile(
       [
         frObs(OCD, { comments_close_on: "2026-07-15" }),
-        frObs("ocd-participation-window/federal/2025-99999", {
+        frObs(OcdId.parse("ocd-participation-window/federal/2025-99999"), {
           comments_close_on: "2026-07-15",
         }),
       ],
@@ -851,7 +851,7 @@ try {
   );
 
   // ── CONFLICT — seed a withdrawn-vs-open pair under a fresh ocd_id; assert a conflict_records row ─────
-  const OCD2 = "ocd-participation-window/federal/2025-77777";
+  const OCD2 = OcdId.parse("ocd-participation-window/federal/2025-77777");
   const frC = {
     ...frFixture,
     document_number: "2025-77777",
@@ -906,7 +906,7 @@ try {
   );
 
   // ── RETIREMENT (a): a conflict that RESOLVES (mismatch → agreeing re-derivation) retires its row ────
-  const OCD3 = "ocd-participation-window/federal/2025-33333";
+  const OCD3 = OcdId.parse("ocd-participation-window/federal/2025-33333");
   const openConflictCount = async (ocd: string) =>
     (
       await sql<{ count: string }[]>`
@@ -951,7 +951,7 @@ try {
   );
 
   // ── RETIREMENT (b): a conflicting pair SUPERSEDED by a NEW conflicting pair retires the old one ─────
-  const OCD4 = "ocd-participation-window/federal/2025-44444";
+  const OCD4 = OcdId.parse("ocd-participation-window/federal/2025-44444");
   const frR4 = {
     ...frFixture,
     document_number: "2025-44444",

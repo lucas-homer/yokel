@@ -46,6 +46,7 @@ import {
   type AmendmentOutcome,
 } from "./amendment.js";
 import type { Adjudicator } from "../adjudicator/port.js";
+import type { OcdId } from "@yokel/contracts";
 
 export interface PersistResult {
   inserted: boolean; // true if this was a first-time insert of the window
@@ -244,12 +245,12 @@ export interface ReconcileOcdIdResult extends ReconcileResult {
  */
 export async function loadObservations(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<Observation[]> {
   const rows = await sql<
     {
       observation_id: string;
-      ocd_id: string;
+      ocd_id: OcdId;
       // Derived from the contract union (the #115 review note): a hand-listed union went stale the
       // moment 0.10.0 added human_review — and reconcile-v2 READS those rows, so a silent drop here
       // would silently disable supersedence for a future 5th source too.
@@ -287,7 +288,7 @@ export async function loadObservations(
 /** A latest-FR-observation row (plus its latest govinfo text) as the amendment loader reads it. */
 export interface FrAmendmentRow {
   observation_id: string;
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_document_number: string | null;
   is_extension: boolean;
   is_correction: boolean;
@@ -310,7 +311,7 @@ const toIso = (v: Date | string | null | undefined): string | null =>
 export interface AmendmentEvidenceRow {
   source: "federal_register" | "govinfo";
   /** the AMENDMENT document's window (not the window being derived). */
-  ocd_id: string;
+  ocd_id: OcdId;
   observation_id: string;
   payload_hash: string;
   fetched_at: string | null;
@@ -384,7 +385,7 @@ interface CorpusGovRow {
   payload_hash: string;
 }
 interface CorpusDoc {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr: CorpusFrRow[]; // ascending (fetched_at, observation_id)
   gov: CorpusGovRow[]; // ascending
   /** unions over ALL rows — the prefilter must admit B if ANY of its states could link. */
@@ -486,7 +487,7 @@ async function buildAmendmentCorpus(
     () => sql<
       {
         observation_id: string;
-        ocd_id: string;
+        ocd_id: OcdId;
         source: "federal_register" | "govinfo";
         fr_document_number: string | null;
         is_extension: boolean;
@@ -613,7 +614,7 @@ async function amendmentCorpus(sql: SqlHandle): Promise<AmendmentCorpus> {
  */
 export async function loadAmendmentEvidence(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<AmendmentOutcome> {
   return (await loadAmendmentInputs(sql, ocdId)).outcome;
 }
@@ -626,7 +627,7 @@ export async function loadAmendmentEvidence(
  */
 export async function loadAmendmentInputs(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<LoadedAmendment> {
   const NONE: LoadedAmendment = {
     outcome: { kind: "none" },
@@ -884,8 +885,8 @@ export interface ChainPersistResult {
  * (`(ocd_id, ocd_id_b, observation_a_id, observation_b_id) = ANY(VALUES …)`) which needs no delimiter.
  */
 function pairKey(c: {
-  ocd_id: string;
-  ocd_id_b: string;
+  ocd_id: OcdId;
+  ocd_id_b: OcdId;
   observation_a_id: string;
   observation_b_id: string;
 }): string {

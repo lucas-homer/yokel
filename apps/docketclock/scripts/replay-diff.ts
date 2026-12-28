@@ -1,6 +1,7 @@
 /** Usage: tsx scripts/replay-diff.ts BEFORE.json AFTER.json [--out FILE]
  * Defaults to /tmp/amend-replay/out/diff.md. No DB access or network.
  */
+import { makeOcdId, type OcdId } from "@yokel/contracts";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,7 +13,7 @@ const { values, positionals } = parseArgs({
 });
 if (positionals.length !== 2)
   throw new Error("Usage: replay-diff.ts BEFORE.json AFTER.json [--out FILE]");
-type Row = Record<string, unknown> & { ocd_id: string };
+type Row = Record<string, unknown> & { ocd_id: OcdId };
 type Snapshot = {
   counts: unknown;
   windows: Row[];
@@ -154,7 +155,7 @@ lines.push(
   "|---|---|---|---|---|---|",
 );
 for (const doc of focus) {
-  const id = `ocd-participation-window/federal/${doc}`,
+  const id = makeOcdId({ frDocNum: doc }),
     b = bi.get(id),
     a = ai.get(id);
   const transition = (field: string) =>

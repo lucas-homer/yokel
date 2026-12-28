@@ -25,6 +25,7 @@ import { ingestObservation } from "../src/ingest/observe.js";
 import { RECONCILER_VERSION } from "../src/reconcile/reconcile.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
 import { rederiveStaleWindows } from "../src/db/rederive-stale-windows.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -55,7 +56,7 @@ try {
   // ── seed window A: FR-only date-only close, then hand-regress it to the v1 state ────────────────────
   const frRawA = { ...frFixture, comments_close_on: "2026-09-10" };
   await ingestObservation(sql, parseFrObservation(frRawA));
-  const OCD_A = "ocd-participation-window/federal/2025-02910";
+  const OCD_A = OcdId.parse("ocd-participation-window/federal/2025-02910");
   await reconcileOcdId(sql, OCD_A, NOW);
   await sql`
     update participation_windows
@@ -70,7 +71,7 @@ try {
     comments_close_on: "2026-10-01",
   };
   await ingestObservation(sql, parseFrObservation(frRawB));
-  const OCD_B = "ocd-participation-window/federal/2025-77777";
+  const OCD_B = OcdId.parse("ocd-participation-window/federal/2025-77777");
   await reconcileOcdId(sql, OCD_B, NOW);
   const [bBefore] = await sql<{ derived_at: Date }[]>`
     select derived_at from participation_windows where ocd_id = ${OCD_B}
@@ -134,7 +135,7 @@ try {
   );
 
   // ── failure isolation: an orphan stale row (no observations) fails alone, sweep completes ───────────
-  const OCD_C = "ocd-participation-window/federal/ORPHAN-0001";
+  const OCD_C = OcdId.parse("ocd-participation-window/federal/ORPHAN-0001");
   await sql`
     insert into participation_windows (ocd_id, window_type, confidence, status, reconciler_version)
     values (${OCD_C}, 'comment_period', 'unknown', 'open', 'reconcile-v1')

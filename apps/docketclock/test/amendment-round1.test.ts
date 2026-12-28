@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import {
   amendmentChangedSince,
   amendmentsAsOf,
@@ -59,7 +59,9 @@ let seq = 0;
 function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
   seq++;
   return {
-    ocd_id: `ocd-participation-window/federal/2026-2${String(seq).padStart(4, "0")}`,
+    ocd_id: OcdId.parse(
+      `ocd-participation-window/federal/2026-2${String(seq).padStart(4, "0")}`,
+    ),
     fr_document_number: `2026-2${String(seq).padStart(4, "0")}`,
     fr_observation_id: `00000000-0000-4000-8000-0000000010${String(seq).padStart(2, "0")}`,
     govinfo_observation_id: `00000000-0000-4000-8000-0000000020${String(seq).padStart(2, "0")}`,
@@ -284,7 +286,8 @@ const date = (o: ReturnType<typeof resolveAmendedClose>) =>
     readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
   ) as Observation[];
   const census = stored.filter(
-    (o) => o.ocd_id === "ocd-participation-window/federal/2026-18481",
+    (o) =>
+      o.ocd_id === OcdId.parse("ocd-participation-window/federal/2026-18481"),
   );
   const fr = census.find((o) => o.source === "federal_register")!;
   const regsBefore = census.filter(

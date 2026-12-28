@@ -50,6 +50,7 @@ import {
   type HorizonPolicy,
 } from "./select.js";
 import { computeVerdict, type PostCloseObservation } from "./verdict.js";
+import type { OcdId } from "@yokel/contracts";
 
 const log = componentLogger("verify");
 
@@ -70,7 +71,7 @@ export interface VerifyOptions {
 }
 
 interface WatchRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   window_version: number;
   confidence_at_close: string;
   published_close_utc: Date;
@@ -102,7 +103,7 @@ export async function verifyOnce(
   // The NOT EXISTS encodes the re-snapshot guard from the header: any UNRESOLVED watch row blocks
   // (post-close drift belongs to the pending verdict); a RESOLVED watch row blocks unless the current
   // close moved strictly LATER than the close it judged (reopened-and-closed-again ⇒ new verdict).
-  const snapshotted = await sql<{ ocd_id: string }[]>`
+  const snapshotted = await sql<{ ocd_id: OcdId }[]>`
     insert into verification_watch (
       ocd_id, window_version, confidence_at_close,
       published_close_utc, published_close_display, snapshotted_at
@@ -289,7 +290,7 @@ async function evaluateWatch(
     },
   });
 
-  const inserted = await sql<{ ocd_id: string }[]>`
+  const inserted = await sql<{ ocd_id: OcdId }[]>`
     insert into accuracy_records (
       ocd_id, window_version, confidence_at_close,
       published_close_utc, published_close_display,
