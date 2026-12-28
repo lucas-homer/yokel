@@ -19,7 +19,9 @@ Both containers run the **existing** image (`apps/docketclock/Dockerfile`), so t
   skips any cycle that overlaps another one.
 - **The API is on `workers.dev`** until `DOCKETCLOCK_API_DOMAIN` is set. That needs the `docketclock.app` zone
   on the account and the token's second policy: Specified Domains, with Zone Read, DNS Edit and Workers Routes Edit.
-- **Nothing deploys automatically.** The `Cloud deploy` workflow runs only when you start it by hand.
+- **Main deploys itself.** When CI finishes green on a push to main, the `Cloud deploy` workflow deploys that
+  commit. A red or cancelled CI run deploys nothing. Migrations run on the first poll cycle after the deploy.
+  A changed secret or variable reaches the Workers only on a deploy, so run the workflow by hand after one.
 
 ## Settings it reads
 
@@ -71,7 +73,9 @@ Setup, once:
 
 ## Run it
 
-From GitHub, open Actions, choose **Cloud deploy**, then **Run workflow**. Pick `plan` first, then `deploy`.
+Merging to main deploys once CI passes; the run shows up in Actions as "Cloud deploy (auto)". To deploy by
+hand (after changing a secret or variable, or to preview a change), open Actions, choose **Cloud deploy**,
+then **Run workflow**. Pick `plan` first, then `deploy`.
 
 To run it locally from `infra/cloudflare`:
 

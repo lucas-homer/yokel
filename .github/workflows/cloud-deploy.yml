@@ -1,8 +1,15 @@
 name: Cloud deploy
 
-# DocketClock on Cloudflare + Neon (infra/cloudflare). MANUAL ONLY: nothing deploys on push or merge.
-# Run it from the Actions tab → "Cloud deploy" → Run workflow, and pick `plan` (preview, changes nothing)
-# or `deploy`.
+# DocketClock on Cloudflare + Neon (infra/cloudflare).
+#
+# Deploys main by itself: when the CI workflow finishes green on a push to main, this runs `deploy` on
+# exactly the commit CI tested. A red or cancelled CI run deploys nothing. Database migrations run on the
+# first poll cycle after a deploy, so a merged migration goes live with it.
+#
+# You can still run it by hand from the Actions tab → "Cloud deploy" → Run workflow, and pick `plan`
+# (preview, changes nothing) or `deploy`. Do that after changing a secret or variable below, since those
+# reach the Workers only on a deploy. A commit with `[skip ci]` in its message skips CI, so it is not
+# deployed either.
 #
 # Repo secrets: CLOUDFLARE_API_TOKEN, NEON_API_KEY, REGS_API_KEY, CLOUDFLARE_AI_TOKEN, DOCKETCLOCK_API_KEYS.
 # Repo variables: CLOUDFLARE_ACCOUNT_ID (required); DOCKETCLOCK_POLL_CRON (optional; unset = cron OFF);
@@ -10,7 +17,16 @@ name: Cloud deploy
 # no trace export) with its secret OTEL_EXPORTER_OTLP_HEADERS (e.g. Grafana Cloud's Authorization header).
 # Optional alert secrets (apps/docketclock/src/alerts/; unset = off): HEALTHCHECKS_PING_KEY.
 # Optional SAM.gov key (apps/docketclock/src/sam/; unset = the SAM pass skips): SAM_API_KEY.
+run-name: >-
+  ${{ github.event_name == 'workflow_run'
+    && format('Cloud deploy (auto) {0}', github.event.workflow_run.display_title)
+    || format('Cloud deploy ({0})', inputs.action) }}
+
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:
@@ -23,7 +39,8 @@ on:
         type: boolean
         default: false
 
-# Never run two applies against the same stack at once.
+# Never run two applies against the same stack at once. Manual and automatic runs share this group, so a
+# merge while a deploy runs waits for it; if several merges queue up, only the newest still deploys.
 concurrency:
   group: cloud-deploy-prod
   cancel-in-progress: false
@@ -33,9 +50,22 @@ permissions:
 
 jobs:
   alchemy:
+    # Automatic runs: only a green CI run for a push to main in this repository. The event and repository
+    # checks matter because `branches: [main]` also matches a pull request from a fork's branch named main,
+    # and this job holds the production secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest # has Docker, which builds the container image
     env:
       CI: "true"
+      ACTION: ${{ inputs.action || 'deploy' }}
+      ADOPT: ${{ inputs.adopt && '--adopt' || '' }}
+      # The commit CI tested, for automatic runs; the dispatched ref otherwise.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -50,6 +80,8 @@ jobs:
       SAM_API_KEY: ${{ secrets.SAM_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -61,8 +93,15 @@ jobs:
       - name: alchemy state bootstrap
         working-directory: infra/cloudflare
         run: pnpm exec alchemy state bootstrap --no-input
-      # `deploy` asks for approval before applying, and CI has no terminal: choosing "deploy" when you
-      # start this workflow IS the approval, so pass --yes for it. `plan` has no such flag.
-      - name: alchemy ${{ inputs.action }}
+      # `deploy` asks for approval before applying, and CI has no terminal. Choosing "deploy" when you start
+      # this workflow, or merging to main, IS the approval, so pass --yes for it. `plan` has no such flag.
+      - name: alchemy ${{ env.ACTION }}
         working-directory: infra/cloudflare
-        run: pnpm exec alchemy ${{ inputs.action }} --stage prod --no-input ${{ inputs.action == 'deploy' && '--yes' || '' }} ${{ inputs.adopt && '--adopt' || '' }}
+        run: |
+          yes_flag=""
+          if [ "$ACTION" = "deploy" ]; then yes_flag="--yes"; fi
+          pnpm exec alchemy "$ACTION" --stage prod --no-input $yes_flag $ADOPT
+      - name: summary
+        if: always()
+        run: |
+          echo "### Cloud ${ACTION} of \`${DEPLOY_SHA:0:7}\` (${{ github.event_name == 'workflow_run' && 'automatic, after CI' || 'manual' }}): ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
