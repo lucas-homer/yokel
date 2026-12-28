@@ -31,6 +31,11 @@ import {
 } from "@yokel/contracts";
 import type { Sql } from "../db/client.js";
 import type { OcdId } from "@yokel/contracts";
+import type {
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 
 /** Default page size + the hard cap (the architecture's paginated list contract). */
 export const DEFAULT_LIMIT = 50;
@@ -86,8 +91,8 @@ export interface WindowFilters {
 
 interface WindowRow {
   ocd_id: OcdId;
-  fr_document_number: string | null;
-  regs_document_id: string | null;
+  fr_document_number: FrDocumentNumber | null;
+  regs_document_id: RegsDocumentId | null;
   regs_object_id: string | null;
   docket_id: string[];
   rin: string | null;
@@ -103,7 +108,7 @@ interface WindowRow {
   govinfo_url: string | null;
   tags: string[];
   version: number;
-  current_observation_ids: string[];
+  current_observation_ids: ObservationId[];
   provenance: unknown;
   change_history: unknown[];
 }
@@ -302,11 +307,11 @@ export async function getWindow(
 }
 
 interface ObservationRow {
-  observation_id: string;
+  observation_id: ObservationId;
   ocd_id: OcdId;
   source: string;
-  fr_document_number: string | null;
-  regs_document_id: string | null;
+  fr_document_number: FrDocumentNumber | null;
+  regs_document_id: RegsDocumentId | null;
   regs_object_id: string | null;
   payload_hash: string;
   fetched_at: Date | string;
@@ -356,8 +361,8 @@ export interface ConflictFilters {
 
 interface ConflictRow {
   ocd_id: OcdId;
-  observation_a_id: string;
-  observation_b_id: string;
+  observation_a_id: ObservationId;
+  observation_b_id: ObservationId;
   source_a: string;
   source_b: string;
   conflict_flags: string[];

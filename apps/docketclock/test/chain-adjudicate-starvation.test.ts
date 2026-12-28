@@ -28,6 +28,8 @@ import {
   type AdjudicationInput,
   type AdjudicationVerdict,
   OcdId,
+  FrDocumentNumber,
+  ObservationId,
 } from "@yokel/contracts";
 import type { Adjudicator } from "../src/adjudicator/port.js";
 import { RULEBOOK_VERSION } from "../src/rulebox/index.js";
@@ -306,8 +308,8 @@ try {
     for (let i = 0; i < N; i++) {
       const a = {
         ocd_id: OcdId.parse(`ocd-participation-window/federal/TA-${i}`),
-        fr_observation_id: `obs-A-${i}`,
-        fr_document_number: `2025-TA${i}`,
+        fr_observation_id: ObservationId.parse(`obs-A-${i}`),
+        fr_document_number: FrDocumentNumber.parse(`2025-TA${i}`),
         docket_ids: [`DK-${i}`],
         rin: `2040-A${i}`,
         rins: [`2040-A${i}`],
@@ -329,8 +331,8 @@ try {
       const b = {
         ...a,
         ocd_id: OcdId.parse(`ocd-participation-window/federal/TB-${i}`),
-        fr_observation_id: `obs-B-${i}`,
-        fr_document_number: `2025-TB${i}`,
+        fr_observation_id: ObservationId.parse(`obs-B-${i}`),
+        fr_document_number: FrDocumentNumber.parse(`2025-TB${i}`),
         rin: `2040-Z${i}`,
         rins: [`2040-Z${i}`],
         is_extension: true,

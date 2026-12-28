@@ -27,6 +27,7 @@
 import { ConflictRecord, type ConflictFlag } from "@yokel/contracts";
 import { isDenied } from "../rulebox/index.js";
 import type { OcdId } from "@yokel/contracts";
+import type { FrDocumentNumber, ObservationId } from "@yokel/contracts";
 
 /**
  * RECENCY_WINDOW_MS — rule 4's "original is still relevant" threshold. An amendment to a long-DEAD docket
@@ -55,8 +56,8 @@ export const RECENCY_WINDOW_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 /** One window joined with its (latest) federal_register observation — the chain pass's input row. */
 export interface ChainCandidate {
   ocd_id: OcdId;
-  fr_observation_id: string;
-  fr_document_number: string | null;
+  fr_observation_id: ObservationId;
+  fr_document_number: FrDocumentNumber | null;
   docket_ids: string[];
   // rin = the PRIMARY (first) RIN, kept for projection/back-compat. The Rule-2 corroboration logic uses
   // the FULL `rins` array (intersection), so a multi-RIN doc whose first elements differ still links.
@@ -107,8 +108,8 @@ export type LinkBasis =
 export interface ChainConflict {
   ocd_id: OcdId; // side A (the original)
   ocd_id_b: OcdId; // side B (the amendment)
-  observation_a_id: string;
-  observation_b_id: string;
+  observation_a_id: ObservationId;
+  observation_b_id: ObservationId;
   source_a: "federal_register";
   source_b: "federal_register";
   conflict_scope: "cross_window";

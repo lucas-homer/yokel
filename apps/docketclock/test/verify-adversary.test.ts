@@ -38,6 +38,7 @@ import { verifyOnce } from "../src/verify/run.js";
 import { computeVerdict } from "../src/verify/verdict.js";
 import { classifyHorizon } from "../src/verify/select.js";
 import { pollRegsOnce, type PollDeps } from "../src/poll/poll.js";
+import { ObservationId } from "@yokel/contracts";
 
 let failures = 0;
 let bugFailures = 0;
@@ -142,7 +143,7 @@ try {
         >
       > = {},
     ) => ({
-      observation_id: id,
+      observation_id: ObservationId.parse(id),
       fetched_at: at(d),
       is_extension: f.is_extension ?? false,
       is_correction: f.is_correction ?? false,
@@ -364,7 +365,10 @@ try {
 
   const rb1Row = (
     await sql<
-      { was_correct: boolean | null; contradicting_observation_ids: string[] }[]
+      {
+        was_correct: boolean | null;
+        contradicting_observation_ids: ObservationId[];
+      }[]
     >`
       select was_correct, contradicting_observation_ids
       from accuracy_records where ocd_id = ${OCD("rb1-reopen-earlier")}
@@ -379,7 +383,10 @@ try {
 
   const rb4Row = (
     await sql<
-      { was_correct: boolean | null; contradicting_observation_ids: string[] }[]
+      {
+        was_correct: boolean | null;
+        contradicting_observation_ids: ObservationId[];
+      }[]
     >`
       select was_correct, contradicting_observation_ids
       from accuracy_records where ocd_id = ${OCD("rb4-withdrawn-race")}
@@ -403,7 +410,7 @@ try {
       {
         was_correct: boolean | null;
         basis: string;
-        contradicting_observation_ids: string[];
+        contradicting_observation_ids: ObservationId[];
       }[]
     >`
       select was_correct, basis, contradicting_observation_ids

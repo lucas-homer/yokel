@@ -15,6 +15,12 @@
  * docketId.
  */
 
+import { FrDocumentNumber } from "@yokel/contracts";
+
+function frDocumentNumberOrNull(v: string | null): FrDocumentNumber | null {
+  return v === null ? null : FrDocumentNumber.parse(v);
+}
+
 function asObj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)
@@ -64,7 +70,7 @@ export interface FrFields {
   datesText: string | null; // verbatim legal DATES language
   title: string | null; // the FR document title (the land-withdrawal signal often lives ONLY here)
   publicationDate: string | null; // "YYYY-MM-DD" (for the govinfo URL)
-  documentNumber: string | null;
+  documentNumber: FrDocumentNumber | null;
   commentUrl: string | null;
   docketIds: string[];
   // rin = the PRIMARY RIN (first element of regulation_id_numbers) for the ParticipationWindow.rin
@@ -150,7 +156,7 @@ export function extractFr(raw: unknown): FrFields {
     datesText: asStr(doc.dates),
     title: asStr(doc.title),
     publicationDate: asStr(doc.publication_date),
-    documentNumber: asStr(doc.document_number),
+    documentNumber: frDocumentNumberOrNull(asStr(doc.document_number)),
     commentUrl: asStr(doc.comment_url),
     docketIds: asStrArray(doc.docket_ids),
     rin: rins.length > 0 ? rins[0]! : null,

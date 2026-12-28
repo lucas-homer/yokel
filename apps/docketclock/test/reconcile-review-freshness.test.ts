@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 import { reconcile } from "../src/reconcile/reconcile.js";
 
 const OCD = OcdId.parse("ocd-participation-window/federal/2026-16965");
@@ -11,12 +17,14 @@ function source(
   fetched_at = "2026-09-18T00:00:00Z",
 ): Observation {
   return {
-    observation_id: `${source}-${fetched_at}`,
+    observation_id: ObservationId.parse(`${source}-${fetched_at}`),
     ocd_id: OCD,
     source,
-    fr_document_number: "2026-16965",
+    fr_document_number: FrDocumentNumber.parse("2026-16965"),
     regs_document_id:
-      source === "regulations_gov" ? "FS-2025-0001-223869" : null,
+      source === "regulations_gov"
+        ? RegsDocumentId.parse("FS-2025-0001-223869")
+        : null,
     regs_object_id: null,
     payload_hash: createHash("sha256")
       .update(JSON.stringify(raw))
@@ -133,8 +141,8 @@ for (const [key, value] of Object.entries({
   is_withdrawal: true,
   is_reopening: true,
   raw_dates_text: "New deadline instructions",
-  fr_document_number: "2026-99999",
-  regs_document_id: "FS-2025-0001-999999",
+  fr_document_number: FrDocumentNumber.parse("2026-99999"),
+  regs_document_id: RegsDocumentId.parse("FS-2025-0001-999999"),
   regs_object_id: "different-object",
 })) {
   staysUnreviewed(`changed observation ${key} reopens review`, [
@@ -158,7 +166,11 @@ staysUnreviewed("FR refresh retains conservative invalidation", [
   fr,
   regs,
   human,
-  { ...fr, observation_id: "new-fr", fetched_at: "2026-09-23T00:00:00Z" },
+  {
+    ...fr,
+    observation_id: ObservationId.parse("new-fr"),
+    fetched_at: "2026-09-23T00:00:00Z",
+  },
 ]);
 // reconcile-v2.4 (ADR 0016 §6) reverses the v2.1 expectation that a newer GovInfo row reopens review:
 // reconcile() never reads a window's own govinfo row, so it is not evidence about that window and the
@@ -247,7 +259,7 @@ assert.equal(
 );
 const repin = {
   ...human,
-  observation_id: "repin",
+  observation_id: ObservationId.parse("repin"),
   fetched_at: "2026-09-24T00:00:00Z",
 };
 assert.ok(

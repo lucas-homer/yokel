@@ -11,7 +11,12 @@
  * @yokel/contracts (Observation). Retry scope + payload hashing are shared across adapters (http.ts,
  * payload.ts).
  */
-import { makeOcdId, type ObservationSource } from "@yokel/contracts";
+import {
+  FrDocumentNumber,
+  makeOcdId,
+  RegsDocumentId,
+  type ObservationSource,
+} from "@yokel/contracts";
 import { fetchJsonWithRetry, type FetchOpts } from "./http.js";
 import { payloadHash } from "./payload.js";
 import { noticeFlags, type NoticeFlags } from "./notice-flags.js";
@@ -81,7 +86,7 @@ export type { FetchOpts } from "./http.js";
  * A 404/422 fails fast (FR returns 404 for an unknown document number). See http.ts for the scope.
  */
 export async function fetchFrDocument(
-  documentNumber: string,
+  documentNumber: FrDocumentNumber,
   opts: FetchOpts = {},
 ): Promise<unknown> {
   if (!documentNumber)
@@ -157,8 +162,9 @@ export function parseFrObservation(raw: unknown): ObservationCandidate {
   const candidate: ObservationCandidate = {
     ocd_id: makeOcdId({ frDocNum }),
     source: SOURCE,
-    fr_document_number: frDocNum,
-    regs_document_id: regsDocumentId,
+    fr_document_number: FrDocumentNumber.parse(frDocNum),
+    regs_document_id:
+      regsDocumentId === null ? null : RegsDocumentId.parse(regsDocumentId),
     regs_object_id: regsObjectId,
     payload_hash: payloadHash(raw),
     fetched_at: new Date().toISOString(),
@@ -180,7 +186,7 @@ export function parseFrObservation(raw: unknown): ObservationCandidate {
 
 /** A single FR list result — the document number to fetch-in-detail + its (immutable) publication date. */
 export interface FrListItem {
-  documentNumber: string;
+  documentNumber: FrDocumentNumber;
   publicationDate: string | null;
 }
 
@@ -283,7 +289,7 @@ export async function listOpenCommentDocuments(
   const items: FrListItem[] = (raw.results ?? [])
     .filter((r): r is NonNullable<typeof r> => !!r && !!r.document_number)
     .map((r) => ({
-      documentNumber: r.document_number as string,
+      documentNumber: FrDocumentNumber.parse(r.document_number),
       publicationDate: r.publication_date ?? null,
     }));
   return dedupeByDocumentNumber(items);
@@ -379,7 +385,7 @@ export async function listAmendmentDocuments(
   const items: FrListItem[] = (raw.results ?? [])
     .filter((r): r is NonNullable<typeof r> => !!r && !!r.document_number)
     .map((r) => ({
-      documentNumber: r.document_number as string,
+      documentNumber: FrDocumentNumber.parse(r.document_number),
       publicationDate: r.publication_date ?? null,
     }));
   return dedupeByDocumentNumber(items);

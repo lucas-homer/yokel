@@ -22,7 +22,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  ObservationId,
+  FrDocumentNumber,
+} from "@yokel/contracts";
 import {
   deadlineDates,
   parseLongDate,
@@ -66,26 +71,26 @@ const FIX = join(
 const stored = JSON.parse(
   readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
 ) as Observation[];
-const api = (doc: string) =>
+const api = (doc: FrDocumentNumber) =>
   JSON.parse(
     readFileSync(join(FIX, "fr-api", `${doc}.json`), "utf8"),
   ) as Record<string, unknown>;
-const ocd = (doc: string) =>
+const ocd = (doc: FrDocumentNumber) =>
   OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 
-const observationsOf = (doc: string) =>
+const observationsOf = (doc: FrDocumentNumber) =>
   stored.filter((o) => o.ocd_id === ocd(doc));
 
 /** The latest FR observation of a document as a loader row (live FR JSON when never ingested). */
-function frRow(doc: string, withGov = false): FrAmendmentRow {
+function frRow(doc: FrDocumentNumber, withGov = false): FrAmendmentRow {
   const frs = observationsOf(doc).filter(
     (o) => o.source === "federal_register",
   );
   const latest = frs.at(-1);
   const raw = latest?.raw ?? api(doc);
   const flags = latest ?? frNoticeFlags(raw);
-  let govId: string | null = null;
+  let govId: ObservationId | null = null;
   let govText: string | null = null;
   if (withGov) {
     const fr = extractFr(raw);
@@ -98,11 +103,13 @@ function frRow(doc: string, withGov = false): FrAmendmentRow {
         flags.is_correction ||
         !!(raw as { correction_of?: string }).correction_of,
     });
-    govId = `00000000-0000-4000-8000-${doc.replace(/\D/g, "").padStart(12, "0").slice(-12)}`;
+    govId = ObservationId.parse(
+      `00000000-0000-4000-8000-${doc.replace(/\D/g, "").padStart(12, "0").slice(-12)}`,
+    );
     govText = g.raw_dates_text;
   }
   return {
-    observation_id: latest?.observation_id ?? `obs-${doc}`,
+    observation_id: latest?.observation_id ?? ObservationId.parse(`obs-${doc}`),
     ocd_id: ocd(doc),
     fr_document_number: doc,
     is_extension: flags.is_extension,
@@ -126,16 +133,16 @@ const STORED_DOCS = [
   ),
 ];
 const GOV_DOCS = new Set([
-  "2026-19351",
-  "2026-19710",
-  "2026-19895",
-  "2026-20328",
-  "C1-2026-18574",
+  FrDocumentNumber.parse("2026-19351"),
+  FrDocumentNumber.parse("2026-19710"),
+  FrDocumentNumber.parse("2026-19895"),
+  FrDocumentNumber.parse("2026-20328"),
+  FrDocumentNumber.parse("C1-2026-18574"),
 ]);
 
 /** Every recorded document as a loader row, optionally with its GovInfo text attached. */
 function corpus(opts: { gov?: boolean; extra?: FrAmendmentRow[] } = {}) {
-  const docs = [...STORED_DOCS, "2026-19351"];
+  const docs = [...STORED_DOCS, FrDocumentNumber.parse("2026-19351")];
   return [
     ...docs.map((d) => frRow(d, opts.gov === true && GOV_DOCS.has(d))),
     ...(opts.extra ?? []),
@@ -143,7 +150,7 @@ function corpus(opts: { gov?: boolean; extra?: FrAmendmentRow[] } = {}) {
 }
 
 function outcomeFor(
-  doc: string,
+  doc: FrDocumentNumber,
   rows: FrAmendmentRow[] = corpus({ gov: true }),
 ): AmendmentOutcome {
   const a = rows.find((r) => r.ocd_id === ocd(doc)) ?? frRow(doc);
@@ -160,9 +167,9 @@ function outcomeFor(
   );
 }
 
-const derive = (doc: string, amendment?: AmendmentOutcome) =>
+const derive = (doc: FrDocumentNumber, amendment?: AmendmentOutcome) =>
   reconcile(observationsOf(doc), NOW, amendment ? { amendment } : {});
-const unchanged = (doc: string, o: AmendmentOutcome) =>
+const unchanged = (doc: FrDocumentNumber, o: AmendmentOutcome) =>
   isDeepStrictEqual(derive(doc, o), derive(doc));
 
 assert(
@@ -172,22 +179,25 @@ assert(
 
 // ── REQUIRED: Census 2026-18481 + 2026-20328 ────────────────────────────────────────────────────────
 {
-  const before = derive("2026-18481");
+  const before = derive(FrDocumentNumber.parse("2026-18481"));
   assert(
     "Census baseline (today): CONFLICTING fr_regs_date_mismatch",
     before.window.confidence === "conflicting",
   );
-  const o = outcomeFor("2026-18481", corpus({ gov: false }));
+  const o = outcomeFor(
+    FrDocumentNumber.parse("2026-18481"),
+    corpus({ gov: false }),
+  );
   assert(
     "Census: amended 2026-11-02 by extension 2026-20328, basis docket_rin (no govinfo needed: FR dates + close agree)",
     o.kind === "amended" &&
       o.date === "2026-11-02" &&
       o.change === "extension" &&
       o.amendment.basis === "docket_rin" &&
-      o.amendment.fr_document_number === "2026-20328",
+      o.amendment.fr_document_number === FrDocumentNumber.parse("2026-20328"),
     JSON.stringify(o),
   );
-  const bFr = observationsOf("2026-20328").find(
+  const bFr = observationsOf(FrDocumentNumber.parse("2026-20328")).find(
     (x) => x.source === "federal_register",
   )!;
   assert(
@@ -196,13 +206,13 @@ assert(
       o.observation_ids.length === 1 &&
       o.observation_ids[0] === bFr.observation_id,
   );
-  const w = derive("2026-18481", o).window;
+  const w = derive(FrDocumentNumber.parse("2026-18481"), o).window;
   assert(
     "Census window: HIGH + [tz_normalization_only, fr_close_amended], no conflict",
     w.confidence === "high" &&
       JSON.stringify(w.conflict_flags) ===
         '["tz_normalization_only","fr_close_amended"]' &&
-      derive("2026-18481", o).conflict === null,
+      derive(FrDocumentNumber.parse("2026-18481"), o).conflict === null,
     JSON.stringify(w.conflict_flags),
   );
   assert(
@@ -216,7 +226,7 @@ assert(
     w.current_observation_ids.includes(bFr.observation_id) &&
       w.provenance.agreeing_observation_ids.includes(bFr.observation_id),
   );
-  const g = outcomeFor("2026-18481");
+  const g = outcomeFor(FrDocumentNumber.parse("2026-18481"));
   assert(
     "Census with govinfo: the published DATES is read → its observation joins observation_ids",
     g.kind === "amended" &&
@@ -227,7 +237,7 @@ assert(
 
 // ── REQUIRED: USDA 2026-18531 + 2026-19710 (+ govinfo) ──────────────────────────────────────────────
 {
-  const o = outcomeFor("2026-18531");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-18531"));
   assert(
     "USDA: amended 2026-11-02, basis citation, from the GovInfo DATES",
     o.kind === "amended" &&
@@ -246,7 +256,7 @@ assert(
       ),
     JSON.stringify(o.kind === "amended" ? o.reasons : o),
   );
-  const r = derive("2026-18531", o);
+  const r = derive(FrDocumentNumber.parse("2026-18531"), o);
   assert(
     "USDA window: HIGH with fr_close_amended (no longer CONFLICTING)",
     r.window.confidence === "high" &&
@@ -255,21 +265,26 @@ assert(
       r.window.raw_fr_close_date === "2026-10-13",
     JSON.stringify(r.window.conflict_flags),
   );
-  const none = outcomeFor("2026-18531", corpus({ gov: false }));
+  const none = outcomeFor(
+    FrDocumentNumber.parse("2026-18531"),
+    corpus({ gov: false }),
+  );
   assert(
     "USDA WITHOUT the govinfo observation: none (FR dates truncated) and the window is byte-identical",
-    none.kind === "none" && unchanged("2026-18531", none),
+    none.kind === "none" &&
+      unchanged(FrDocumentNumber.parse("2026-18531"), none),
     JSON.stringify(none),
   );
   assert(
     "USDA without govinfo: still CONFLICTING as today",
-    derive("2026-18531", none).window.confidence === "conflicting",
+    derive(FrDocumentNumber.parse("2026-18531"), none).window.confidence ===
+      "conflicting",
   );
 }
 
 // ── REQUIRED: IRS 2026-18574 + C1-2026-18574 (+ govinfo) ────────────────────────────────────────────
 {
-  const o = outcomeFor("2026-18574");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-18574"));
   assert(
     "IRS: amended Oct 16 → 2026-10-26 by correction C1-2026-18574, basis correction_of",
     o.kind === "amended" &&
@@ -279,7 +294,7 @@ assert(
       o.amendment.is_correction === true,
     JSON.stringify(o),
   );
-  const r = derive("2026-18574", o);
+  const r = derive(FrDocumentNumber.parse("2026-18574"), o);
   assert(
     "IRS window: HIGH + fr_close_amended; the portal's 2026-10-27T03:59:59Z (Oct 26 ET) is the close",
     r.window.confidence === "high" &&
@@ -289,15 +304,23 @@ assert(
       r.conflict === null,
     `${r.window.confidence} ${JSON.stringify(r.window.conflict_flags)} ${r.window.resolved_close_utc}`,
   );
-  const none = outcomeFor("2026-18574", corpus({ gov: false }));
+  const none = outcomeFor(
+    FrDocumentNumber.parse("2026-18574"),
+    corpus({ gov: false }),
+  );
   assert(
     "IRS WITHOUT the published correction: none — a correction's date is read only from its text",
-    none.kind === "none" && unchanged("2026-18574", none),
+    none.kind === "none" &&
+      unchanged(FrDocumentNumber.parse("2026-18574"), none),
   );
 }
 
 // ── REQUIRED negatives ──────────────────────────────────────────────────────────────────────────────
-for (const doc of ["2026-08068", "2026-08077", "2026-10969"]) {
+for (const doc of [
+  FrDocumentNumber.parse("2026-08068"),
+  FrDocumentNumber.parse("2026-08077"),
+  FrDocumentNumber.parse("2026-10969"),
+]) {
   const o = outcomeFor(doc);
   assert(
     `PHMSA ${doc} with meeting notice 2026-19351: never amended, unchanged`,
@@ -312,7 +335,7 @@ for (const doc of ["2026-08068", "2026-08077", "2026-10969"]) {
     ["extension", { is_extension: true, is_reopening: false }],
     ["reopening", { is_extension: false, is_reopening: true }],
   ] as const) {
-    const base = frRow("2026-19351");
+    const base = frRow(FrDocumentNumber.parse("2026-19351"));
     const synthetic: FrAmendmentRow = {
       ...base,
       ...flags,
@@ -326,64 +349,74 @@ for (const doc of ["2026-08068", "2026-08077", "2026-10969"]) {
     const rows = corpus({ gov: true }).map((r) =>
       r.ocd_id === synthetic.ocd_id ? synthetic : r,
     );
-    const o = outcomeFor("2026-08068", rows);
+    const o = outcomeFor(FrDocumentNumber.parse("2026-08068"), rows);
     assert(
       `PHMSA synthetic 19351 as ${label} citing the NPRM: ambiguous (${label === "extension" ? "post-lapse guard" : "reopening rule"}), unchanged`,
-      o.kind === "ambiguous" && unchanged("2026-08068", o),
+      o.kind === "ambiguous" &&
+        unchanged(FrDocumentNumber.parse("2026-08068"), o),
       JSON.stringify(o),
     );
   }
 }
 {
-  const o = outcomeFor("2026-17216");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-17216"));
   assert(
     "USCG 2026-17216 with reopening 2026-19895: ambiguous (a reopening never moves a close), unchanged",
-    o.kind === "ambiguous" && unchanged("2026-17216", o),
+    o.kind === "ambiguous" &&
+      unchanged(FrDocumentNumber.parse("2026-17216"), o),
     JSON.stringify(o),
   );
   assert(
     "USCG 2026-19895 (the reopening's own window): unchanged",
-    unchanged("2026-19895", outcomeFor("2026-19895")),
+    unchanged(
+      FrDocumentNumber.parse("2026-19895"),
+      outcomeFor(FrDocumentNumber.parse("2026-19895")),
+    ),
   );
 }
 {
-  const o = outcomeFor("2026-20660");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-20660"));
   assert(
     "ICE 2026-20660 (stored 12-07 observation): none, unchanged",
-    o.kind === "none" && unchanged("2026-20660", o),
+    o.kind === "none" && unchanged(FrDocumentNumber.parse("2026-20660"), o),
   );
   const ext: FrAmendmentRow = {
-    ...frRow("2026-20660"),
-    observation_id: "obs-ice-ext",
-    ocd_id: ocd("2026-29999"),
-    fr_document_number: "2026-29999",
+    ...frRow(FrDocumentNumber.parse("2026-20660")),
+    observation_id: ObservationId.parse("obs-ice-ext"),
+    ocd_id: ocd(FrDocumentNumber.parse("2026-29999")),
+    fr_document_number: FrDocumentNumber.parse("2026-29999"),
     is_extension: true,
     raw: {
-      ...api("2026-20660"),
-      document_number: "2026-29999",
+      ...api(FrDocumentNumber.parse("2026-20660")),
+      document_number: FrDocumentNumber.parse("2026-29999"),
       publication_date: "2026-10-20",
       title: "Optional Practical Training Fees; Extension of Comment Period",
       citation: "91 FR 69999",
       comments_close_on: "2026-11-23",
     },
-    govinfo_observation_id: "00000000-0000-4000-8000-000000029999",
-    govinfo_text: (api("2026-20660").dates as string).replace(
-      "November 9",
-      "November 23",
+    govinfo_observation_id: ObservationId.parse(
+      "00000000-0000-4000-8000-000000029999",
     ),
+    govinfo_text: (
+      api(FrDocumentNumber.parse("2026-20660")).dates as string
+    ).replace("November 9", "November 23"),
   };
-  const amb = outcomeFor("2026-20660", corpus({ gov: true, extra: [ext] }));
+  const amb = outcomeFor(
+    FrDocumentNumber.parse("2026-20660"),
+    corpus({ gov: true, extra: [ext] }),
+  );
   assert(
     "ICE synthetic extension whose DATES carries both the rule and PRA deadlines: ambiguous, unchanged",
-    amb.kind === "ambiguous" && unchanged("2026-20660", amb),
+    amb.kind === "ambiguous" &&
+      unchanged(FrDocumentNumber.parse("2026-20660"), amb),
     JSON.stringify(amb),
   );
 }
 {
-  const o = outcomeFor("2026-18134");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-18134"));
   assert(
     "EPA 2026-18134 (Regs-only extension memo): none, unchanged",
-    o.kind === "none" && unchanged("2026-18134", o),
+    o.kind === "none" && unchanged(FrDocumentNumber.parse("2026-18134"), o),
   );
 }
 {
@@ -396,7 +429,11 @@ for (const doc of ["2026-08068", "2026-08077", "2026-10969"]) {
   assert(
     "GLOBAL: only Census, USDA and IRS windows change; every other recorded window is byte-identical",
     JSON.stringify(moved.sort()) ===
-      JSON.stringify(["2026-18481", "2026-18531", "2026-18574"]),
+      JSON.stringify([
+        FrDocumentNumber.parse("2026-18481"),
+        FrDocumentNumber.parse("2026-18531"),
+        FrDocumentNumber.parse("2026-18574"),
+      ]),
     moved.join(","),
   );
 }
@@ -405,16 +442,20 @@ for (const doc of ["2026-08068", "2026-08077", "2026-10969"]) {
 const ORIG = {
   fr_close: "2026-10-13",
   publication_date: "2026-09-10",
-  fr_document_number: "2026-00001",
+  fr_document_number: FrDocumentNumber.parse("2026-00001"),
 };
 let n = 0;
 function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
   n++;
   return {
-    ocd_id: ocd(`2026-9000${n}`),
-    fr_document_number: `2026-9000${n}`,
-    fr_observation_id: `00000000-0000-4000-8000-00000000900${n}`,
-    govinfo_observation_id: `00000000-0000-4000-8000-00000000800${n}`,
+    ocd_id: ocd(FrDocumentNumber.parse(`2026-9000${n}`)),
+    fr_document_number: FrDocumentNumber.parse(`2026-9000${n}`),
+    fr_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-00000000900${n}`,
+    ),
+    govinfo_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-00000000800${n}`,
+    ),
     publication_date: "2026-10-01",
     is_extension: true,
     is_correction: false,
@@ -652,10 +693,10 @@ assert(
 
 // ── engine integration details ──────────────────────────────────────────────────────────────────────
 {
-  const frOnly = observationsOf("2026-18481").filter(
+  const frOnly = observationsOf(FrDocumentNumber.parse("2026-18481")).filter(
     (x) => x.source === "federal_register",
   );
-  const o = outcomeFor("2026-18481");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-18481"));
   const r = reconcile(frOnly, NOW, { amendment: o });
   assert(
     "FR-only window: the FR-driven display names the amendment",
@@ -665,7 +706,7 @@ assert(
       JSON.stringify(r.window.conflict_flags) === '["fr_close_amended"]',
     r.window.resolved_close_display ?? "",
   );
-  const regsOnly = observationsOf("2026-18481").filter(
+  const regsOnly = observationsOf(FrDocumentNumber.parse("2026-18481")).filter(
     (x) => x.source === "regulations_gov",
   );
   assert(
@@ -678,19 +719,19 @@ assert(
   const ambiguous: AmendmentOutcome = { kind: "ambiguous", reasons: ["x"] };
   assert(
     "ambiguous / none → byte-identical to no option at all",
-    unchanged("2026-18481", ambiguous) &&
-      unchanged("2026-18481", { kind: "none" }),
+    unchanged(FrDocumentNumber.parse("2026-18481"), ambiguous) &&
+      unchanged(FrDocumentNumber.parse("2026-18481"), { kind: "none" }),
   );
 }
 {
   // §8 backstop: an amended date corroborated by NEITHER the portal (Nov 2) NOR the amendment's own FR
   // comments_close_on (20328 says Nov 2) changes nothing — the window is byte-identical.
-  const o = outcomeFor("2026-18481");
+  const o = outcomeFor(FrDocumentNumber.parse("2026-18481"));
   if (o.kind !== "amended") throw new Error("setup");
   const wrongUncorroborated: AmendmentOutcome = { ...o, date: "2026-11-09" };
   assert(
     "§8: an uncorroborated text date (Nov 9 vs portal Nov 2 vs FR Nov 2) leaves the window byte-identical",
-    unchanged("2026-18481", wrongUncorroborated),
+    unchanged(FrDocumentNumber.parse("2026-18481"), wrongUncorroborated),
   );
   // Corroborated by the amendment's own plausible FR close but disagreeing with the portal: the amended
   // FR side stays CONFLICTING, carrying both flags.
@@ -699,7 +740,7 @@ assert(
     date: "2026-11-09",
     amendment: { ...o.amendment, fr_comments_close_on: "2026-11-09" },
   };
-  const r = derive("2026-18481", wrong);
+  const r = derive(FrDocumentNumber.parse("2026-18481"), wrong);
   assert(
     "FR-corroborated amended value disagreeing with Regs → CONFLICTING [fr_regs_date_mismatch, fr_close_amended] + ConflictRecord",
     r.window.confidence === "conflicting" &&
@@ -714,11 +755,11 @@ assert(
 }
 {
   // An honored human pin still overlays AFTER the amended derivation, exactly as before.
-  const obs = observationsOf("2026-18481");
+  const obs = observationsOf(FrDocumentNumber.parse("2026-18481"));
   const regs = obs.filter((x) => x.source === "regulations_gov").at(-1)!;
   const pin: Observation = {
-    observation_id: "ffffffff-0000-4000-8000-000000000001",
-    ocd_id: ocd("2026-18481"),
+    observation_id: ObservationId.parse("ffffffff-0000-4000-8000-000000000001"),
+    ocd_id: ocd(FrDocumentNumber.parse("2026-18481")),
     source: "human_review",
     fr_document_number: null,
     regs_document_id: null,
@@ -740,7 +781,7 @@ assert(
     },
   };
   const r = reconcile([...obs, pin], NOW, {
-    amendment: outcomeFor("2026-18481"),
+    amendment: outcomeFor(FrDocumentNumber.parse("2026-18481")),
   });
   assert(
     "honored pin overlays the amended derivation (flags carried + human_resolved)",
@@ -769,7 +810,10 @@ assert(
       !isDerivationSource("govinfo") &&
       !isDerivationSource("human_review"),
   );
-  for (const doc of ["2026-18297", "2026-15026"]) {
+  for (const doc of [
+    FrDocumentNumber.parse("2026-18297"),
+    FrDocumentNumber.parse("2026-15026"),
+  ]) {
     const chain = hr.filter((o) => o.ocd_id === ocd(doc));
     const withoutGov = chain.filter((o) => o.source !== "govinfo");
     const gov = chain.find((o) => o.source === "govinfo")!;
@@ -802,7 +846,9 @@ assert(
     const fr = chain.filter((o) => o.source === "federal_register").at(-1)!;
     const newerFr: Observation = {
       ...fr,
-      observation_id: "eeeeeeee-0000-4000-8000-000000000001",
+      observation_id: ObservationId.parse(
+        "eeeeeeee-0000-4000-8000-000000000001",
+      ),
       fetched_at: "2026-10-28T00:00:00.000Z",
       payload_hash: "e".repeat(64),
       raw: {
@@ -817,7 +863,9 @@ assert(
   }
   {
     // A newer Regs observation with a material change still supersedes (ADR 0010 unchanged).
-    const chain = hr.filter((o) => o.ocd_id === ocd("2026-18297"));
+    const chain = hr.filter(
+      (o) => o.ocd_id === ocd(FrDocumentNumber.parse("2026-18297")),
+    );
     const regs = chain.filter((o) => o.source === "regulations_gov").at(-1)!;
     const raw = JSON.parse(JSON.stringify(regs.raw)) as {
       data: { attributes: Record<string, unknown> };
@@ -829,7 +877,9 @@ assert(
         ...chain,
         {
           ...regs,
-          observation_id: "eeeeeeee-0000-4000-8000-000000000002",
+          observation_id: ObservationId.parse(
+            "eeeeeeee-0000-4000-8000-000000000002",
+          ),
           fetched_at: "2026-10-28T00:00:00.000Z",
           payload_hash: "d".repeat(64),
           raw,

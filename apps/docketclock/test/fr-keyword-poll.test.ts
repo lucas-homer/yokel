@@ -33,6 +33,7 @@ import {
   easternDateDaysAgo,
 } from "../src/sources/federal-register.js";
 import { pollFrOnce, type FrPollDeps } from "../src/poll/fr-poll.js";
+import { FrDocumentNumber } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -51,7 +52,7 @@ const frFixture = JSON.parse(
 const SOURCE = "federal_register";
 
 function frDetail(
-  documentNumber: string,
+  documentNumber: FrDocumentNumber,
   overrides: Record<string, unknown> = {},
 ): unknown {
   const raw = JSON.parse(JSON.stringify(frFixture)) as Record<string, unknown>;
@@ -62,7 +63,7 @@ function frDetail(
 
 /** One doc in the backing corpus: which discovery set(s) surface it, plus the detail it would return. */
 interface FakeDoc {
-  documentNumber: string;
+  documentNumber: FrDocumentNumber;
   publicationDate: string;
   /** comment cutoff; absent/empty => never in the open-comment set (the amendment-notice shape). */
   commentsCloseOn?: string;
@@ -126,7 +127,7 @@ function serverFake(opts: {
         publicationDate: d.publicationDate,
       }));
     },
-    fetchDetail: async (documentNumber: string) => {
+    fetchDetail: async (documentNumber: FrDocumentNumber) => {
       if (opts.fetchCalls)
         opts.fetchCalls.set(
           documentNumber,
@@ -215,14 +216,14 @@ try {
     const set: FakeDoc[] = [
       // A: open only
       {
-        documentNumber: "2026-A0001",
+        documentNumber: FrDocumentNumber.parse("2026-A0001"),
         publicationDate: "2026-05-20",
         commentsCloseOn: "2026-08-01",
         regsDocumentId: null,
       },
       // B: in BOTH sets (open AND keyword 'extension') — the overlap that must dedupe to one fetch
       {
-        documentNumber: "2026-B0002",
+        documentNumber: FrDocumentNumber.parse("2026-B0002"),
         publicationDate: "2026-05-21",
         commentsCloseOn: "2026-08-02",
         terms: ["extension"],
@@ -231,7 +232,7 @@ try {
       },
       // C: keyword only (correction notice, no open comment_date)
       {
-        documentNumber: "2026-C0003",
+        documentNumber: FrDocumentNumber.parse("2026-C0003"),
         publicationDate: "2026-05-22",
         terms: ["correction"],
         title: "Correction to a prior notice",
@@ -276,7 +277,7 @@ try {
     );
     await runMigrations(sql);
 
-    const docWithdrawal = "2026-WD001";
+    const docWithdrawal = FrDocumentNumber.parse("2026-WD001");
     const set: FakeDoc[] = [
       {
         documentNumber: docWithdrawal,
@@ -294,7 +295,7 @@ try {
       `listed=${s.listed} fetched=${s.fetched} ingested=${s.ingested}`,
     );
     const [obs] = await sql<
-      { fr_document_number: string; is_withdrawal: boolean }[]
+      { fr_document_number: FrDocumentNumber; is_withdrawal: boolean }[]
     >`
       select fr_document_number, is_withdrawal from observations
       where source = ${SOURCE} and fr_document_number = ${docWithdrawal}
@@ -327,7 +328,7 @@ try {
     );
     await runMigrations(sql);
 
-    const docKw = "2026-KW777";
+    const docKw = FrDocumentNumber.parse("2026-KW777");
     const set: FakeDoc[] = [
       {
         documentNumber: docKw,
@@ -376,7 +377,7 @@ try {
     );
     await runMigrations(sql);
 
-    const docFail = "2026-KWDL01";
+    const docFail = FrDocumentNumber.parse("2026-KWDL01");
     const maxFailAttempts = 3;
     const set: FakeDoc[] = [
       {
@@ -446,7 +447,7 @@ try {
     const set: FakeDoc[] = [];
     for (let i = 1; i <= 3; i++) {
       set.push({
-        documentNumber: `2026-PG00${i}`,
+        documentNumber: FrDocumentNumber.parse(`2026-PG00${i}`),
         publicationDate: `2026-05-1${i}`,
         terms: ["extension"],
         title: "Extension of the comment period",

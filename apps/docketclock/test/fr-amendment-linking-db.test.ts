@@ -15,10 +15,10 @@ import {
   reconcileOcdId,
   chainReconcileOnce,
 } from "../src/reconcile/persist.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, ObservationId, FrDocumentNumber } from "@yokel/contracts";
 
 type Candidate = Parameters<typeof ingestObservation>[1];
-type Stored = Candidate & { observation_id: string };
+type Stored = Candidate & { observation_id: ObservationId };
 type WindowRow = {
   resolved_close_utc: Date | string | null;
   confidence: string;
@@ -26,7 +26,7 @@ type WindowRow = {
   status: string;
   raw_fr_close_date: string | null;
   raw_regs_close_datetime: string | null;
-  current_observation_ids: string[];
+  current_observation_ids: ObservationId[];
   provenance: unknown;
 };
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -38,9 +38,9 @@ const ROOT = join(
 const stored: Stored[] = JSON.parse(
   readFileSync(join(ROOT, "stored/observations.json"), "utf8"),
 );
-const ocd = (doc: string) =>
+const ocd = (doc: FrDocumentNumber) =>
   OcdId.parse(`ocd-participation-window/federal/${doc}`);
-const api = (doc: string) =>
+const api = (doc: FrDocumentNumber) =>
   JSON.parse(readFileSync(join(ROOT, "fr-api", `${doc}.json`), "utf8"));
 let failures = 0;
 let checks = 0;
@@ -130,20 +130,20 @@ const baseline = {
 } as const;
 const positive = [
   {
-    aDoc: "2026-18481",
-    bDoc: "2026-20328",
+    aDoc: FrDocumentNumber.parse("2026-18481"),
+    bDoc: FrDocumentNumber.parse("2026-20328"),
     close: "2026-11-03T04:59:59.000Z",
     raw: "2026-10-13",
   },
   {
-    aDoc: "2026-18531",
-    bDoc: "2026-19710",
+    aDoc: FrDocumentNumber.parse("2026-18531"),
+    bDoc: FrDocumentNumber.parse("2026-19710"),
     close: "2026-11-03T04:59:59.000Z",
     raw: "2026-10-13",
   },
   {
-    aDoc: "2026-18574",
-    bDoc: "C1-2026-18574",
+    aDoc: FrDocumentNumber.parse("2026-18574"),
+    bDoc: FrDocumentNumber.parse("C1-2026-18574"),
     close: "2026-10-27T03:59:59.000Z",
     raw: "2026-10-16",
   },
@@ -165,8 +165,8 @@ if (!DATABASE_URL) {
   process.exit(0);
 }
 const sql = createClient(DATABASE_URL);
-const ids = new Map<string, string>();
-async function window(doc: string): Promise<WindowRow> {
+const ids = new Map<string, ObservationId>();
+async function window(doc: FrDocumentNumber): Promise<WindowRow> {
   const [w] = await sql<WindowRow[]>`
     select resolved_close_utc, confidence, conflict_flags, status,
       raw_fr_close_date, raw_regs_close_datetime, current_observation_ids, provenance
@@ -217,11 +217,11 @@ try {
 
   // PHMSA's meeting wasn't in the production log. Replay its recorded API payload as an ordinary
   // notice, so the negative exercises an ingested meeting alongside all three real NPRMs.
-  const meeting = api("2026-19351");
+  const meeting = api(FrDocumentNumber.parse("2026-19351"));
   await ingestObservation(sql, {
-    ocd_id: ocd("2026-19351") as Candidate["ocd_id"],
+    ocd_id: ocd(FrDocumentNumber.parse("2026-19351")) as Candidate["ocd_id"],
     source: "federal_register",
-    fr_document_number: "2026-19351",
+    fr_document_number: FrDocumentNumber.parse("2026-19351"),
     regs_document_id: meeting.regulations_dot_gov_info?.document_id ?? null,
     regs_object_id: null,
     payload_hash: createHash("sha256")
@@ -237,12 +237,15 @@ try {
     raw: meeting,
   });
   const docnums = [
-    ...new Set([...stored.map((o) => o.fr_document_number!), "2026-19351"]),
+    ...new Set([
+      ...stored.map((o) => o.fr_document_number!),
+      FrDocumentNumber.parse("2026-19351"),
+    ]),
   ];
   for (const doc of docnums) await reconcileOcdId(sql, ocd(doc), NOW);
   await chainReconcileOnce(sql, NOW, { adjudicator: nullAdjudicator });
-  await reconcileOcdId(sql, ocd("2026-18531"), NOW);
-  const noGovUsda = await window("2026-18531");
+  await reconcileOcdId(sql, ocd(FrDocumentNumber.parse("2026-18531")), NOW);
+  const noGovUsda = await window(FrDocumentNumber.parse("2026-18531"));
   test("USDA without GovInfo stays conflicting at its main derivation", () => {
     a.deepEqual(summary(noGovUsda), {
       close: "2026-11-03T04:59:59.000Z",
@@ -254,7 +257,7 @@ try {
     });
   });
   const beforeNegatives = new Map<string, WindowRow>();
-  for (const doc of Object.keys(baseline))
+  for (const doc of Object.keys(baseline).map((d) => FrDocumentNumber.parse(d)))
     beforeNegatives.set(doc, await window(doc));
 
   let gov: typeof import("../src/sources/govinfo.js") | undefined;
@@ -272,14 +275,14 @@ try {
       "  INFO  GovInfo adapter not available on main; continuing every DB assertion without it",
     );
   }
-  const govIds = new Map<string, string>();
+  const govIds = new Map<string, ObservationId>();
   if (gov) {
     for (const doc of [
-      "2026-20328",
-      "2026-19710",
-      "C1-2026-18574",
-      "2026-19895",
-      "2026-19351",
+      FrDocumentNumber.parse("2026-20328"),
+      FrDocumentNumber.parse("2026-19710"),
+      FrDocumentNumber.parse("C1-2026-18574"),
+      FrDocumentNumber.parse("2026-19895"),
+      FrDocumentNumber.parse("2026-19351"),
     ]) {
       const raw = api(doc);
       const candidate = gov.parseGovinfoObservation({
@@ -287,7 +290,7 @@ try {
         publicationDate: raw.publication_date,
         url: `https://www.govinfo.gov/content/pkg/FR-${raw.publication_date}/html/${doc}.htm`,
         html: readFileSync(join(ROOT, "govinfo", `${doc}.htm`), "utf8"),
-        isCorrection: doc === "C1-2026-18574",
+        isCorrection: doc === FrDocumentNumber.parse("C1-2026-18574"),
       });
       // Keep the replay clock deterministic; no future parser wall-clock affects the result.
       const result = await ingestObservation(sql, {
@@ -306,7 +309,7 @@ try {
   out.push(`  INFO  chain replay: ${JSON.stringify(chainResult)}`);
   for (const doc of [
     ...positive.map((p) => p.aDoc),
-    ...Object.keys(baseline),
+    ...Object.keys(baseline).map((d) => FrDocumentNumber.parse(d)),
   ]) {
     await reconcileOcdId(sql, ocd(doc), NOW);
   }
@@ -338,7 +341,7 @@ try {
       });
   }
   for (const [doc, expected] of Object.entries(baseline)) {
-    const w = await window(doc);
+    const w = await window(FrDocumentNumber.parse(doc));
     test(`${doc}: negative replay exactly matches concrete main close/confidence/flags/status/raw values`, () => {
       a.deepEqual(summary(w), expected);
       a.deepEqual(

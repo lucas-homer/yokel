@@ -16,7 +16,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+} from "@yokel/contracts";
 import {
   amendmentChangedSince,
   amendmentsAsOf,
@@ -53,7 +58,7 @@ const datesOf = (doc: string) =>
 const ORIG = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 let seq = 0;
 function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
@@ -62,9 +67,15 @@ function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
     ocd_id: OcdId.parse(
       `ocd-participation-window/federal/2026-2${String(seq).padStart(4, "0")}`,
     ),
-    fr_document_number: `2026-2${String(seq).padStart(4, "0")}`,
-    fr_observation_id: `00000000-0000-4000-8000-0000000010${String(seq).padStart(2, "0")}`,
-    govinfo_observation_id: `00000000-0000-4000-8000-0000000020${String(seq).padStart(2, "0")}`,
+    fr_document_number: FrDocumentNumber.parse(
+      `2026-2${String(seq).padStart(4, "0")}`,
+    ),
+    fr_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-0000000010${String(seq).padStart(2, "0")}`,
+    ),
+    govinfo_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-0000000020${String(seq).padStart(2, "0")}`,
+    ),
     publication_date: "2026-10-01",
     is_extension: true,
     is_correction: false,
@@ -296,7 +307,9 @@ const date = (o: ReturnType<typeof resolveAmendedClose>) =>
   const baseline = regsBefore.at(-1)!;
   const pinAt = (fetched_at: string): Observation => ({
     ...fr,
-    observation_id: `ffffffff-0000-4000-8000-${fetched_at.replace(/\D/g, "").slice(0, 12)}`,
+    observation_id: ObservationId.parse(
+      `ffffffff-0000-4000-8000-${fetched_at.replace(/\D/g, "").slice(0, 12)}`,
+    ),
     source: "human_review",
     fetched_at,
     raw: {
@@ -310,7 +323,7 @@ const date = (o: ReturnType<typeof resolveAmendedClose>) =>
   const ORIGINAL = {
     fr_close: "2026-10-13",
     publication_date: "2026-09-10",
-    fr_document_number: "2026-18481",
+    fr_document_number: FrDocumentNumber.parse("2026-18481"),
   };
   const ext = (over: Partial<AmendmentEvidence> = {}) =>
     ev({

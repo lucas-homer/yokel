@@ -147,9 +147,10 @@ reason. These are the ideas worth copying, by rung.
    string only becomes one through `makeOcdId` or `OcdId.parse`. Window-id parameters and DB row types in
    `src/` and `scripts/` now say `OcdId`; the API's `/v1/conflicts?ocd_id=` filter and the review CLI parse
    their input (a malformed id is a 400 or a usage error, as `GET /v1/windows/*` already was).
-   `test/ocd-id.types.ts` holds `@ts-expect-error` lines that must stay refused, so loosening the brand
-   fails `pnpm typecheck`. Still to do: observation ids and FR / Regs document ids, the other strings most
-   often passed next to an `OcdId`.
+   `test/branded-ids.types.ts` holds `@ts-expect-error` lines that must stay refused, so loosening the brand
+   fails `pnpm typecheck`. **Observation ids and FR / Regs document ids done** (contracts 0.12.2):
+   `ObservationId`, `FrDocumentNumber` and `RegsDocumentId` are branded with no format rule. The FR and
+   Regulations.gov adapters parse them where a payload enters, and the type test covers swaps between them.
 2. **Mutation testing** (rung 6). StrykerJS, incremental on each PR and full nightly, on the pure core:
    `reconcile/reconcile.ts`, `reconcile/extract.ts`, `reconcile/eastern-date.ts`, the amendment parser and `rulebox/`. Report the
    surviving mutants; set the bar after the first run, not before.

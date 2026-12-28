@@ -40,6 +40,7 @@ import {
   type ParsedOpportunity,
   type ParsedOrg,
 } from "../sources/sam-gov.js";
+import type { ObservationId } from "@yokel/contracts";
 
 /** A delta window runs at most this often (the data updates daily; the budget is per day). */
 export const DELTA_EVERY_MS = 20 * 60 * 60 * 1000;
@@ -110,9 +111,11 @@ export async function ingestSamObservation(
     sourceModifiedAt: Date | null;
     fetchedAt: Date;
   },
-): Promise<{ inserted: boolean; observationId: string }> {
+): Promise<{ inserted: boolean; observationId: ObservationId }> {
   const hash = payloadHash(o.raw);
-  const [latest] = await tx<{ observation_id: string; payload_hash: string }[]>`
+  const [latest] = await tx<
+    { observation_id: ObservationId; payload_hash: string }[]
+  >`
     select observation_id, payload_hash from sam_observations
     where source = ${o.source} and entity_id = ${o.entityId}
     order by fetched_at desc limit 1
@@ -120,7 +123,7 @@ export async function ingestSamObservation(
   if (latest && latest.payload_hash === hash) {
     return { inserted: false, observationId: latest.observation_id };
   }
-  const [row] = await tx<{ observation_id: string }[]>`
+  const [row] = await tx<{ observation_id: ObservationId }[]>`
     insert into sam_observations
       (source, entity_id, subject_id, payload_hash, fetched_at, source_modified_at, parser_version, raw)
     values
@@ -134,7 +137,7 @@ export async function ingestSamObservation(
 export async function upsertFederalOrg(
   tx: SqlHandle,
   org: ParsedOrg,
-  observationId: string,
+  observationId: ObservationId,
   now: Date,
 ): Promise<void> {
   await tx`
@@ -187,7 +190,7 @@ export async function resolveAgency(
 export async function upsertContractDeadline(
   tx: SqlHandle,
   opp: ParsedOpportunity,
-  observationId: string,
+  observationId: ObservationId,
   now: Date,
 ): Promise<boolean> {
   const agency = await resolveAgency(tx, opp.fullParentPathCode);

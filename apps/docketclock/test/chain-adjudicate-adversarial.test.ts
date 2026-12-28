@@ -25,6 +25,8 @@ import {
   type AdjudicationInput,
   type AdjudicationVerdict,
   OcdId,
+  FrDocumentNumber,
+  ObservationId,
 } from "@yokel/contracts";
 import {
   buildChainConflict,
@@ -53,8 +55,8 @@ const NOW = new Date("2026-06-01T00:00:00Z");
 function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00001"),
-    fr_observation_id: "obs-A",
-    fr_document_number: "2025-00001",
+    fr_observation_id: ObservationId.parse("obs-A"),
+    fr_document_number: FrDocumentNumber.parse("2025-00001"),
     docket_ids: ["EPA-HQ-OW-2025-0001"],
     rin: "2040-AA01",
     rins: ["2040-AA01"],
@@ -80,8 +82,8 @@ function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
 function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00002"),
-    fr_observation_id: "obs-B",
-    fr_document_number: "2025-00002",
+    fr_observation_id: ObservationId.parse("obs-B"),
+    fr_document_number: FrDocumentNumber.parse("2025-00002"),
     docket_ids: ["EPA-HQ-OW-2025-0001"],
     rin: "2040-AA01",
     rins: ["2040-AA01"],
@@ -164,16 +166,16 @@ function spyAdjudicator(
 {
   const a1 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
-    fr_observation_id: "obs-A1",
-    fr_document_number: "2024-30637",
+    fr_observation_id: ObservationId.parse("obs-A1"),
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
     docket_ids: ["D1"],
     rins: ["2040-RA01"],
     publication_date: "2024-12-26",
   });
   const a2 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
-    fr_observation_id: "obs-A2",
-    fr_document_number: "2025-00734",
+    fr_observation_id: ObservationId.parse("obs-A2"),
+    fr_document_number: FrDocumentNumber.parse("2025-00734"),
     docket_ids: ["D2"],
     rins: ["2040-RA02"],
     publication_date: "2025-01-15",
@@ -314,16 +316,16 @@ function nDistinctAmbiguousPairs(
   for (let i = 0; i < n; i++) {
     const a = original({
       ocd_id: OcdId.parse(`ocd-participation-window/federal/A-${i}`),
-      fr_observation_id: `obs-A-${i}`,
-      fr_document_number: `2025-A${i}`,
+      fr_observation_id: ObservationId.parse(`obs-A-${i}`),
+      fr_document_number: FrDocumentNumber.parse(`2025-A${i}`),
       docket_ids: [`DOCK-${i}`],
       rins: [`2040-A${i}`],
       title: `Original notice ${i}; request for comments`,
     });
     const b = amendment({
       ocd_id: OcdId.parse(`ocd-participation-window/federal/B-${i}`),
-      fr_observation_id: `obs-B-${i}`,
-      fr_document_number: `2025-B${i}`,
+      fr_observation_id: ObservationId.parse(`obs-B-${i}`),
+      fr_document_number: FrDocumentNumber.parse(`2025-B${i}`),
       docket_ids: [`DOCK-${i}`],
       rins: [`2040-Z${i}`], // disjoint with A-i
       title: `Extension of comment period ${i}`,

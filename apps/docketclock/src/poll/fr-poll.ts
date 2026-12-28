@@ -94,6 +94,7 @@ import {
   markRetryAttempt,
   deadLetteredKeys,
 } from "./dead-letter.js";
+import { FrDocumentNumber } from "@yokel/contracts";
 
 const SOURCE = "federal_register";
 
@@ -118,7 +119,7 @@ export interface FrPollDeps {
     page: number;
   }): Promise<FrListItem[]>;
   /** Fetch one FR document detail by document number. Defaults to fetchFrDocument. */
-  fetchDetail(documentNumber: string): Promise<unknown>;
+  fetchDetail(documentNumber: FrDocumentNumber): Promise<unknown>;
   /** The clock. Defaults to () => new Date(). */
   now(): Date;
   /** Sleep between FR detail fetches (the cold-start throttle). Defaults to a real setTimeout sleep. */
@@ -316,7 +317,7 @@ export async function pollFrOnce(
     // bare JS array with an explicit `::text[]` cast makes the type unambiguous at Parse on any PG
     // version. (Note: `sql.array(x)::text[]` does NOT work — postgres.js stringifies it, yielding a
     // "malformed array literal" — so it's the bare-array + cast form specifically.)
-    const seenRows = await sql<{ fr_document_number: string }[]>`
+    const seenRows = await sql<{ fr_document_number: FrDocumentNumber }[]>`
       select fr_document_number
       from observations
       where source = ${SOURCE}
@@ -418,7 +419,9 @@ export async function pollFrOnce(
       }
       fetchAttempts++;
       try {
-        const detail = await d.fetchDetail(dl.document_key);
+        const detail = await d.fetchDetail(
+          FrDocumentNumber.parse(dl.document_key),
+        );
         summary.fetched++;
         const candidate = parseFrObservation(detail);
         const { inserted, ocdId } = await ingestObservation(sql, candidate);

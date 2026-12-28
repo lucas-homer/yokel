@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { evidenceRaw } from "../reconcile/review-evidence.js";
 import { canonicalize } from "../sources/payload.js";
 import type { OcdId } from "@yokel/contracts";
+import type { FrDocumentNumber, RegsDocumentId } from "@yokel/contracts";
 
 export const FINGERPRINT_VERSION = "fp1";
 
@@ -36,8 +37,8 @@ export interface FingerprintInput {
   amendment_window?: string;
   raw?: unknown;
   ocd_id?: OcdId | null;
-  fr_document_number?: string | null;
-  regs_document_id?: string | null;
+  fr_document_number?: FrDocumentNumber | null;
+  regs_document_id?: RegsDocumentId | null;
   regs_object_id?: string | null;
   parser_version?: string | null;
   raw_dates_text?: string | null;

@@ -32,6 +32,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeVerdict, type VerdictInput } from "../src/verify/verdict.js";
+import { ObservationId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -166,7 +167,7 @@ const base: VerdictInput = {
   currentStatus: "closed",
   observationsSinceClose: [
     {
-      observation_id: "obs-w",
+      observation_id: ObservationId.parse("obs-w"),
       fetched_at: "2026-07-04T00:00:00.000Z",
       is_extension: false,
       is_correction: false,

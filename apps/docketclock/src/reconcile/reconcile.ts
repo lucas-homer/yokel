@@ -45,6 +45,7 @@
  * before returning, so this engine can NEVER emit an illegal window — e.g. tz_normalization_only paired
  * with conflicting, or a null close with HIGH (both forbidden by the contract superRefine).
  */
+import type { FrDocumentNumber, ObservationId } from "@yokel/contracts";
 import {
   ConflictRecord,
   HumanReviewVerdict,
@@ -145,7 +146,7 @@ function latestBySource(
 /** Build the govinfo legal-reliance URL only when BOTH FR publication date + doc number are present. */
 function govinfoUrl(
   publicationDate: string | null,
-  documentNumber: string | null,
+  documentNumber: FrDocumentNumber | null,
 ): string | null {
   // Pattern source: docs/architecture/docketclock.md ("Data sources" — the legal-reliance backstop):
   //   https://www.govinfo.gov/content/pkg/FR-{YYYY-MM-DD}/html/{frDocNum}.htm
@@ -371,7 +372,7 @@ export function reconcile(
     // v2.4: the amendment's own FR (+ govinfo, when its text was read) observations — the evidence the
     // amended FR side rests on, so provenance names it and a change_history entry records it.
     ...(amended ? amended.observation_ids : []),
-  ].filter((x): x is string => typeof x === "string");
+  ].filter((x): x is ObservationId => typeof x === "string");
 
   // ── the rulebook — produce confidence, flags, resolved close, status ─────────────────────────────
   let confidence: Confidence;

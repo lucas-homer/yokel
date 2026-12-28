@@ -14,7 +14,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+} from "@yokel/contracts";
 import {
   commentDeadlines,
   corroborateAmendedClose,
@@ -37,7 +42,7 @@ function assert(name: string, cond: boolean, detail = "") {
 const ORIG = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 let seq = 0;
 const ev = (over: Partial<AmendmentEvidence> = {}): AmendmentEvidence => {
@@ -46,8 +51,12 @@ const ev = (over: Partial<AmendmentEvidence> = {}): AmendmentEvidence => {
     ocd_id: OcdId.parse(
       `ocd-participation-window/federal/2026-5${String(seq).padStart(4, "0")}`,
     ),
-    fr_document_number: `2026-5${String(seq).padStart(4, "0")}`,
-    fr_observation_id: `00000000-0000-4000-8000-0000000050${String(seq).padStart(2, "0")}`,
+    fr_document_number: FrDocumentNumber.parse(
+      `2026-5${String(seq).padStart(4, "0")}`,
+    ),
+    fr_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-0000000050${String(seq).padStart(2, "0")}`,
+    ),
     govinfo_observation_id: null,
     publication_date: "2026-10-01",
     is_extension: true,
@@ -225,7 +234,7 @@ const reading = (t: string) => JSON.stringify(commentDeadlines(t));
     {
       fr_close: "2026-10-13",
       publication_date: "2026-09-10",
-      fr_document_number: "2026-18481",
+      fr_document_number: FrDocumentNumber.parse("2026-18481"),
     },
     [
       ev({
@@ -249,7 +258,7 @@ const reading = (t: string) => JSON.stringify(commentDeadlines(t));
     {
       fr_close: "2026-10-13",
       publication_date: "2026-09-10",
-      fr_document_number: "2026-18481",
+      fr_document_number: FrDocumentNumber.parse("2026-18481"),
     },
     [
       ev({
@@ -271,7 +280,7 @@ const reading = (t: string) => JSON.stringify(commentDeadlines(t));
             {
               fr_close: "2026-10-13",
               publication_date: "2026-09-10",
-              fr_document_number: "2026-18481",
+              fr_document_number: FrDocumentNumber.parse("2026-18481"),
             },
             [ev({ publication_date: "2026-10-05" })],
           ),

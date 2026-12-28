@@ -11,6 +11,7 @@
  *   pnpm --filter @yokel/docketclock smoke:regs            # print only
  *   pnpm --filter @yokel/docketclock smoke:regs -- --capture
  */
+import { RegsDocumentId } from "@yokel/contracts";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -49,7 +50,7 @@ async function main(): Promise<void> {
     chosen = it.documentId;
   }
   // None had an frDocNum — prove the fallback (regs:objectId) path on the last one fetched.
-  const detail = await fetchRegsDocument(chosen);
+  const detail = await fetchRegsDocument(RegsDocumentId.parse(chosen));
   await proveAndMaybeCapture(detail, capture);
 }
 

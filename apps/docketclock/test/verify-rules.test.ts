@@ -15,7 +15,11 @@
  * plus the reopening-is-not-a-contradiction rule, the missed-extension rule, the unexplained-movement
  * rule, and contract-refinement compliance of every produced verdict shape.
  */
-import { AccuracyRecord, AccuracyVerdict } from "@yokel/contracts";
+import {
+  AccuracyRecord,
+  AccuracyVerdict,
+  ObservationId,
+} from "@yokel/contracts";
 import {
   classifyHorizon,
   DEFAULT_HORIZON_POLICY,
@@ -53,7 +57,7 @@ function obs(
   > = {},
 ): PostCloseObservation {
   return {
-    observation_id: id,
+    observation_id: ObservationId.parse(id),
     fetched_at: iso(offsetDays),
     is_extension: false,
     is_correction: false,

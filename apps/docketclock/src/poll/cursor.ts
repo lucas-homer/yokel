@@ -10,6 +10,7 @@
  * this module only persists whatever UTC-ISO instant it is handed, with a monotonic forward-only guard.
  */
 import type { Sql } from "../db/client.js";
+import type { RegsDocumentId } from "@yokel/contracts";
 
 /** The stored cursor (max lastModifiedDate consumed) as a UTC ISO string, or null before the first run. */
 export async function readCursor(
@@ -92,7 +93,7 @@ export async function touchPolledAt(
  */
 export async function stampChecked(
   sql: Sql,
-  regsDocumentId: string,
+  regsDocumentId: RegsDocumentId,
   when: Date,
 ): Promise<void> {
   await sql`

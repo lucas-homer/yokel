@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Observation, OcdId } from "@yokel/contracts";
+import { type Observation, OcdId, FrDocumentNumber } from "@yokel/contracts";
 import { createClient, type SqlHandle } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -56,11 +56,11 @@ const FIX = join(
 const stored = JSON.parse(
   readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
 ) as Observation[];
-const api = (doc: string) =>
+const api = (doc: FrDocumentNumber) =>
   JSON.parse(
     readFileSync(join(FIX, "fr-api", `${doc}.json`), "utf8"),
   ) as Record<string, unknown>;
-const ocd = (doc: string) =>
+const ocd = (doc: FrDocumentNumber) =>
   OcdId.parse(`ocd-participation-window/federal/${doc}`);
 
 /**
@@ -177,7 +177,11 @@ async function compareAll(
 }
 
 /** A synthetic FR observation from overrides on a recorded FR API document. */
-function frObs(base: string, over: Record<string, unknown>, fetchedAt: string) {
+function frObs(
+  base: FrDocumentNumber,
+  over: Record<string, unknown>,
+  fetchedAt: string,
+) {
   return {
     ...parseFrObservation({ ...api(base), ...over }),
     fetched_at: fetchedAt,
@@ -203,10 +207,10 @@ try {
     `;
   }
   for (const [doc, pub, cor] of [
-    ["2026-19710", "2026-09-25", false],
-    ["2026-19895", "2026-09-29", false],
-    ["2026-20328", "2026-10-05", false],
-    ["C1-2026-18574", "2026-09-28", true],
+    [FrDocumentNumber.parse("2026-19710"), "2026-09-25", false],
+    [FrDocumentNumber.parse("2026-19895"), "2026-09-29", false],
+    [FrDocumentNumber.parse("2026-20328"), "2026-10-05", false],
+    [FrDocumentNumber.parse("C1-2026-18574"), "2026-09-28", true],
   ] as const) {
     await ingestObservation(sql, {
       ...parseGovinfoObservation({
@@ -234,9 +238,9 @@ try {
   await ingestObservation(
     sql,
     frObs(
-      "2026-20328",
+      FrDocumentNumber.parse("2026-20328"),
       {
-        document_number: "2026-29001",
+        document_number: FrDocumentNumber.parse("2026-29001"),
         publication_date: "2026-10-07",
         citation: "91 FR 69001",
         dates: "Submit comments on or before November 9, 2026.",
@@ -248,9 +252,9 @@ try {
   await ingestObservation(
     sql,
     frObs(
-      "2026-20328",
+      FrDocumentNumber.parse("2026-20328"),
       {
-        document_number: "2026-29001",
+        document_number: FrDocumentNumber.parse("2026-29001"),
         publication_date: "2026-10-07",
         citation: "91 FR 69001",
         title: "Decennial Census of the Population of Americans; Notice",
@@ -265,9 +269,9 @@ try {
   await ingestObservation(
     sql,
     frObs(
-      "2026-20660",
+      FrDocumentNumber.parse("2026-20660"),
       {
-        document_number: "2026-29002",
+        document_number: FrDocumentNumber.parse("2026-29002"),
         publication_date: "2026-10-20",
         citation: "91 FR 69002",
         title: "Optional Practical Training Fees; Extension of Comment Period",
@@ -281,7 +285,7 @@ try {
   );
   await ingestObservation(sql, {
     ...parseGovinfoObservation({
-      frDocNum: "2026-29002",
+      frDocNum: FrDocumentNumber.parse("2026-29002"),
       publicationDate: "2026-10-20",
       url: "https://www.govinfo.gov/content/pkg/FR-2026-10-20/html/2026-29002.htm",
       html: "<pre>DATES: The comment period for proposed rule document 2026-\n20660 is extended. Comments must be received on or before December 21, 2026.\nADDRESSES: x</pre>",
@@ -293,9 +297,9 @@ try {
   await ingestObservation(
     sql,
     frObs(
-      "2026-20328",
+      FrDocumentNumber.parse("2026-20328"),
       {
-        document_number: "2026-29003",
+        document_number: FrDocumentNumber.parse("2026-29003"),
         publication_date: "2026-10-06",
         citation: "91 FR 69003",
         docket_ids: ["Docket No. CENSUS-OTHER-1"],
@@ -311,9 +315,9 @@ try {
   await ingestObservation(
     sql,
     frObs(
-      "C1-2026-18574",
+      FrDocumentNumber.parse("C1-2026-18574"),
       {
-        document_number: "C2-2026-18574",
+        document_number: FrDocumentNumber.parse("C2-2026-18574"),
         publication_date: "2026-09-30",
         citation: "91 FR 69004",
         docket_ids: [],
@@ -327,31 +331,31 @@ try {
   assert(
     "adversarial (1): the lost-flags document is not evidence for Census (still amended to Nov 2)",
     (() => {
-      const o = adv.get(ocd("2026-18481"));
+      const o = adv.get(ocd(FrDocumentNumber.parse("2026-18481")));
       return o?.kind === "amended" && o.date === "2026-11-02";
     })(),
-    JSON.stringify(adv.get(ocd("2026-18481"))),
+    JSON.stringify(adv.get(ocd(FrDocumentNumber.parse("2026-18481")))),
   );
   assert(
     "adversarial (2): the govinfo-only doc-number reference links ICE (doc_number basis, Dec 21 from the published DATES)",
     (() => {
-      const o = adv.get(ocd("2026-20660"));
+      const o = adv.get(ocd(FrDocumentNumber.parse("2026-20660")));
       return (
         o?.kind === "amended" &&
         o.amendment.basis === "doc_number" &&
         o.date === "2026-12-21"
       );
     })(),
-    JSON.stringify(adv.get(ocd("2026-20660"))),
+    JSON.stringify(adv.get(ocd(FrDocumentNumber.parse("2026-20660")))),
   );
 
   // (5) A DUPLICATE citation: a second document carrying USDA's 91 FR 57828 turns the citation link off.
   await ingestObservation(
     sql,
     frObs(
-      "2026-18134",
+      FrDocumentNumber.parse("2026-18134"),
       {
-        document_number: "2026-29005",
+        document_number: FrDocumentNumber.parse("2026-29005"),
         citation: "91 FR 57828",
         publication_date: "2026-09-11",
       },
@@ -361,19 +365,22 @@ try {
   const dup = await compareAll("+ duplicate citation");
   assert(
     "adversarial (5): with the citation duplicated, USDA is no longer amended in either loader",
-    dup.get(ocd("2026-18531"))?.kind === "none" &&
-      adv.get(ocd("2026-18531"))?.kind === "amended",
-    `${JSON.stringify(adv.get(ocd("2026-18531")))} → ${JSON.stringify(dup.get(ocd("2026-18531")))}`,
+    dup.get(ocd(FrDocumentNumber.parse("2026-18531")))?.kind === "none" &&
+      adv.get(ocd(FrDocumentNumber.parse("2026-18531")))?.kind === "amended",
+    `${JSON.stringify(adv.get(ocd(FrDocumentNumber.parse("2026-18531"))))} → ${JSON.stringify(dup.get(ocd(FrDocumentNumber.parse("2026-18531"))))}`,
   );
 
   // ── memo freshness ────────────────────────────────────────────────────────────────────────────────
-  const before = await loadAmendmentEvidence(sql, ocd("2026-17216"));
+  const before = await loadAmendmentEvidence(
+    sql,
+    ocd(FrDocumentNumber.parse("2026-17216")),
+  );
   await ingestObservation(
     sql,
     frObs(
-      "2026-19895",
+      FrDocumentNumber.parse("2026-19895"),
       {
-        document_number: "2026-29006",
+        document_number: FrDocumentNumber.parse("2026-29006"),
         publication_date: "2026-09-30",
         citation: "91 FR 69006",
         title: "Guidance on the Streamlined Inspection Program; Withdrawal",
@@ -382,17 +389,22 @@ try {
       "2026-09-30T09:00:00.000Z",
     ),
   );
-  const after = await loadAmendmentEvidence(sql, ocd("2026-17216"));
+  const after = await loadAmendmentEvidence(
+    sql,
+    ocd(FrDocumentNumber.parse("2026-17216")),
+  );
   assert(
     "memo: an FR row appended after the corpus was built is seen on the very next call",
     JSON.stringify(after) ===
-      JSON.stringify(await oracleLoad(sql, ocd("2026-17216"))) &&
+      JSON.stringify(
+        await oracleLoad(sql, ocd(FrDocumentNumber.parse("2026-17216"))),
+      ) &&
       after.kind === "ambiguous" &&
       JSON.stringify(after) !== JSON.stringify(before),
     `${JSON.stringify(before)} → ${JSON.stringify(after)}`,
   );
   // A transaction's uncommitted extension is visible inside it and never pollutes the shared memo.
-  const IRS = ocd("2026-18574");
+  const IRS = ocd(FrDocumentNumber.parse("2026-18574"));
   const committed = await loadAmendmentEvidence(sql, IRS);
   let inside: AmendmentOutcome | null = null;
   try {
@@ -403,9 +415,9 @@ try {
            fetched_at, parser_version, raw_dates_text, is_extension, is_correction, is_withdrawal,
            is_reopening, raw)
         values
-          (${ocd("2026-29007")}, 'federal_register', '2026-29007', null, null, ${"f".repeat(64)},
+          (${ocd(FrDocumentNumber.parse("2026-29007"))}, 'federal_register', '2026-29007', null, null, ${"f".repeat(64)},
            '2026-10-01T00:00:00Z', 'fr-v3', null, false, false, true, false,
-           ${tx.json({ ...api("C1-2026-18574"), document_number: "2026-29007", publication_date: "2026-10-01", citation: "91 FR 69007", correction_of: null } as never)})
+           ${tx.json({ ...api(FrDocumentNumber.parse("C1-2026-18574")), document_number: FrDocumentNumber.parse("2026-29007"), publication_date: "2026-10-01", citation: "91 FR 69007", correction_of: null } as never)})
       `;
       inside = await loadAmendmentEvidence(tx, IRS);
       throw new Error("rollback");

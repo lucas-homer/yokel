@@ -31,7 +31,13 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 import { reconcile, type ReconcileResult } from "../src/reconcile/reconcile.js";
 import { frCloseDateToUtcInstant } from "../src/reconcile/eastern-date.js";
 import { portalCloseEchoPreservesPin } from "../src/reconcile/review-evidence.js";
@@ -58,11 +64,16 @@ function source(
   id?: string,
 ): Observation {
   return {
-    observation_id: id ?? `${src}-${fetched_at}-${idSeq++}`,
+    observation_id: ObservationId.parse(
+      id ?? `${src}-${fetched_at}-${idSeq++}`,
+    ),
     ocd_id: OCD,
     source: src,
-    fr_document_number: "2026-08826",
-    regs_document_id: src === "regulations_gov" ? "FDA-2026-N-2886-0001" : null,
+    fr_document_number: FrDocumentNumber.parse("2026-08826"),
+    regs_document_id:
+      src === "regulations_gov"
+        ? RegsDocumentId.parse("FDA-2026-N-2886-0001")
+        : null,
     regs_object_id: null,
     payload_hash: createHash("sha256")
       .update(JSON.stringify(raw))
@@ -334,9 +345,9 @@ for (const [key, value] of Object.entries({
   is_correction: true,
   is_withdrawal: true,
   is_reopening: true,
-  regs_document_id: "FDA-2026-N-2886-9999",
+  regs_document_id: RegsDocumentId.parse("FDA-2026-N-2886-9999"),
   raw_dates_text: "New deadline instructions",
-  fr_document_number: "2026-99999",
+  fr_document_number: FrDocumentNumber.parse("2026-99999"),
   regs_object_id: "different-object",
 })) {
   unhonored(`A3 envelope: flip + ${key} changed`, [
@@ -471,8 +482,8 @@ unhonored("A5g a material change then a revert BEFORE the flip", [
 {
   const a = refresh(BASE, AFTER, FLIPPED);
   const b = refresh(BASE, AFTER); // same fetched_at, NOT flipped
-  const tiedA = { ...a, observation_id: "tie-a" };
-  const tiedB = { ...b, observation_id: "tie-b" };
+  const tiedA = { ...a, observation_id: ObservationId.parse("tie-a") };
+  const tiedB = { ...b, observation_id: ObservationId.parse("tie-b") };
   unhonored(
     "A5h two post-verdict observations with the SAME fetched_at that disagree (a,b)",
     [fr, baseline, verdict, tiedA, tiedB],
@@ -485,10 +496,13 @@ unhonored("A5g a material change then a revert BEFORE the flip", [
     fr,
     baseline,
     verdict,
-    { ...refresh(BASE, AFTER, FLIPPED), observation_id: "tie-c" },
+    {
+      ...refresh(BASE, AFTER, FLIPPED),
+      observation_id: ObservationId.parse("tie-c"),
+    },
     {
       ...refresh(BASE, AFTER, { openForComment: false }),
-      observation_id: "tie-d",
+      observation_id: ObservationId.parse("tie-d"),
     },
   ]);
   assert(
@@ -500,8 +514,11 @@ unhonored("A5g a material change then a revert BEFORE the flip", [
   // above. Here the UNFLIPPED observation sorts FIRST: (open, then closed) is a legal monotone
   // sequence, so ONLY the equal-epoch disagreement guard can reject it (Codex review round 1,
   // finding 2).
-  const openFirst = { ...b, observation_id: "tie-1-open" };
-  const closedSecond = { ...a, observation_id: "tie-2-closed" };
+  const openFirst = { ...b, observation_id: ObservationId.parse("tie-1-open") };
+  const closedSecond = {
+    ...a,
+    observation_id: ObservationId.parse("tie-2-closed"),
+  };
   unhonored(
     "A5m same fetched_at, unflipped sorts BEFORE flipped — only the equal-epoch guard rejects",
     [fr, baseline, verdict, openFirst, closedSecond],
@@ -866,7 +883,7 @@ for (const [ocd, history] of historyByOcd) {
       ...history,
       {
         ...liveFr,
-        observation_id: "live-fr-refetch",
+        observation_id: ObservationId.parse("live-fr-refetch"),
         fetched_at: "2026-10-01T00:00:00Z",
         ocd_id: ocd,
       },
@@ -910,7 +927,7 @@ for (const [ocd, history] of historyByOcd) {
       ...history,
       {
         ...firstFlip,
-        observation_id: "live-revert",
+        observation_id: ObservationId.parse("live-revert"),
         fetched_at: "2026-10-17T00:00:00Z",
         raw: {
           ...(firstFlip.raw as RegsRaw),

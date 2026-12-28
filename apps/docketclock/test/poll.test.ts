@@ -50,7 +50,7 @@ import {
   stampChecked,
 } from "../src/poll/cursor.js";
 import { pollRegsOnce, type PollDeps } from "../src/poll/poll.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, RegsDocumentId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -104,7 +104,7 @@ function fakeDeps(opts: {
       pagesCalled.push(pageNumber);
       return opts.pages[pageNumber - 1] ?? [];
     },
-    fetchDetail: async (documentId: string) => {
+    fetchDetail: async (documentId: RegsDocumentId) => {
       if (opts.failOn?.has(documentId))
         throw new Error(`synthetic fetch failure for ${documentId}`);
       const d = opts.details[documentId];
@@ -182,8 +182,8 @@ try {
   // The detail payloads carry modifyDate 2025-12-18 (the fixture); the LIST items carry DISTINCT
   // lastModifiedDate values. The cursor MUST advance to the max LIST date, NOT the detail modifyDate.
   {
-    const docA = "DOC-A-0001";
-    const docB = "DOC-B-0001";
+    const docA = RegsDocumentId.parse("DOC-A-0001");
+    const docB = RegsDocumentId.parse("DOC-B-0001");
     const listModA = "2026-05-10T00:00:00Z";
     const listModB = "2026-05-12T00:00:00Z"; // the MAX list date — cursor must land here
     const deps = fakeDeps({
@@ -284,10 +284,21 @@ try {
       now: NOW,
       pages: [
         [
-          { documentId: "PG-1", lastModifiedDate: "2026-05-01T00:00:00Z" },
-          { documentId: "PG-2", lastModifiedDate: "2026-05-02T00:00:00Z" },
+          {
+            documentId: RegsDocumentId.parse("PG-1"),
+            lastModifiedDate: "2026-05-01T00:00:00Z",
+          },
+          {
+            documentId: RegsDocumentId.parse("PG-2"),
+            lastModifiedDate: "2026-05-02T00:00:00Z",
+          },
         ],
-        [{ documentId: "PG-3", lastModifiedDate: "2026-05-03T00:00:00Z" }],
+        [
+          {
+            documentId: RegsDocumentId.parse("PG-3"),
+            lastModifiedDate: "2026-05-03T00:00:00Z",
+          },
+        ],
       ],
       details,
     });
@@ -334,12 +345,24 @@ try {
       now: NOW,
       pages: [
         [
-          { documentId: "TR-1", lastModifiedDate: "2026-05-01T00:00:00Z" },
-          { documentId: "TR-2", lastModifiedDate: "2026-05-02T00:00:00Z" },
+          {
+            documentId: RegsDocumentId.parse("TR-1"),
+            lastModifiedDate: "2026-05-01T00:00:00Z",
+          },
+          {
+            documentId: RegsDocumentId.parse("TR-2"),
+            lastModifiedDate: "2026-05-02T00:00:00Z",
+          },
         ],
         [
-          { documentId: "TR-3", lastModifiedDate: "2026-05-03T00:00:00Z" },
-          { documentId: "TR-4", lastModifiedDate: "2026-05-04T00:00:00Z" },
+          {
+            documentId: RegsDocumentId.parse("TR-3"),
+            lastModifiedDate: "2026-05-03T00:00:00Z",
+          },
+          {
+            documentId: RegsDocumentId.parse("TR-4"),
+            lastModifiedDate: "2026-05-04T00:00:00Z",
+          },
         ],
       ],
       details,
@@ -367,7 +390,7 @@ try {
     );
     await runMigrations(sql);
 
-    const DOC = "WD-DOC-0001";
+    const DOC = RegsDocumentId.parse("WD-DOC-0001");
     const FRNUM = "2025-99918";
     const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 
@@ -478,7 +501,7 @@ try {
     );
     await runMigrations(sql);
 
-    const DOC = "FRESH-0001";
+    const DOC = RegsDocumentId.parse("FRESH-0001");
     const FRNUM = "2025-99919";
     const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
     const openDetail = regsDetail(DOC, FRNUM, {
@@ -522,8 +545,8 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const good = "OK-0001";
-    const bad = "BAD-0001";
+    const good = RegsDocumentId.parse("OK-0001");
+    const bad = RegsDocumentId.parse("BAD-0001");
     const deps = fakeDeps({
       now: NOW,
       pages: [
@@ -565,8 +588,8 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const older = "OLD-0001"; // older lastModifiedDate, fails on cycle 1
-    const newer = "NEW-0001"; // newer lastModifiedDate, succeeds both cycles
+    const older = RegsDocumentId.parse("OLD-0001"); // older lastModifiedDate, fails on cycle 1
+    const newer = RegsDocumentId.parse("NEW-0001"); // newer lastModifiedDate, succeeds both cycles
     const olderMod = "2026-05-10T00:00:00Z";
     const newerMod = "2026-05-12T00:00:00Z";
     const olderDetail = regsDetail(older, "2025-OLD1", {
@@ -648,7 +671,7 @@ try {
     );
     await runMigrations(sql);
 
-    const DOC = "HEAL-0001";
+    const DOC = RegsDocumentId.parse("HEAL-0001");
     const FRNUM = "2025-99931";
     const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 
@@ -758,7 +781,7 @@ try {
     );
     await runMigrations(sql);
 
-    const DOC = "STALE-0001";
+    const DOC = RegsDocumentId.parse("STALE-0001");
     const FRNUM = "2025-99932";
     const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
     const openDetail = regsDetail(DOC, FRNUM, {
@@ -869,7 +892,7 @@ try {
     const budgetDeps = (): Partial<PollDeps> => ({
       now: () => NOW,
       listPage: async () => [],
-      fetchDetail: async (documentId: string) => {
+      fetchDetail: async (documentId: RegsDocumentId) => {
         const d = details[documentId];
         if (d === undefined)
           throw new Error(`budget test: no detail for ${documentId}`);
@@ -999,7 +1022,7 @@ try {
     const slowDeps: Partial<PollDeps> = {
       ...budgetDeps(),
       now: () => new Date(clockMs),
-      fetchDetail: async (documentId: string) => {
+      fetchDetail: async (documentId: RegsDocumentId) => {
         clockMs += 5 * 60_000;
         return details[documentId];
       },
@@ -1032,8 +1055,8 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const older = "BR-OLD-0001";
-    const newer = "BR-NEW-0001";
+    const older = RegsDocumentId.parse("BR-OLD-0001");
+    const newer = RegsDocumentId.parse("BR-NEW-0001");
     const deps = fakeDeps({
       now: NOW,
       pages: [
@@ -1083,8 +1106,8 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const bad = "DL-OLD-0001"; // older-dated, fails EVERY cycle
-    const good = "DL-NEW-0001"; // newer-dated, always succeeds
+    const bad = RegsDocumentId.parse("DL-OLD-0001"); // older-dated, fails EVERY cycle
+    const good = RegsDocumentId.parse("DL-NEW-0001"); // newer-dated, always succeeds
     const badMod = "2026-05-10T00:00:00Z";
     const goodMod = "2026-05-12T00:00:00Z";
     const maxFailAttempts = 3;
@@ -1190,7 +1213,7 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const parseBad = "PARSE-BAD-0001";
+    const parseBad = RegsDocumentId.parse("PARSE-BAD-0001");
     const maxFailAttempts = 2;
     const pages = [
       [{ documentId: parseBad, lastModifiedDate: "2026-05-10T00:00:00Z" }],
@@ -1230,7 +1253,7 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const doc = "RECOVER-0001";
+    const doc = RegsDocumentId.parse("RECOVER-0001");
     const mod = "2026-05-10T00:00:00Z";
     const detail = regsDetail(doc, "2025-RCV1", {
       commentEndDate: "2026-08-02T12:00:00Z",
@@ -1287,7 +1310,7 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const doc = "SWEEP-0001";
+    const doc = RegsDocumentId.parse("SWEEP-0001");
     const mod = "2026-05-10T00:00:00Z";
     const maxFailAttempts = 2;
     const retryMs = 6 * 3_600_000;
@@ -1392,8 +1415,8 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const nullBad = "B1-NULLBAD-0001"; // NULL lastModifiedDate, fails EVERY cycle
-    const good = "B1-GOOD-0001"; // a real date, always succeeds
+    const nullBad = RegsDocumentId.parse("B1-NULLBAD-0001"); // NULL lastModifiedDate, fails EVERY cycle
+    const good = RegsDocumentId.parse("B1-GOOD-0001"); // a real date, always succeeds
     const goodMod = "2026-05-15T00:00:00Z";
     const maxFailAttempts = 2;
     // A NULL lastModifiedDate sorts FIRST (oldest), so nullBad is processed before good every cycle.
@@ -1475,7 +1498,7 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const doc = "B2-DOC-0001";
+    const doc = RegsDocumentId.parse("B2-DOC-0001");
     const mod = "2026-05-10T00:00:00Z";
     const maxFailAttempts = 2;
     const repollMs = 6 * 3_600_000;
@@ -1593,7 +1616,7 @@ try {
       "drop schema if exists public cascade; create schema public;",
     );
     await runMigrations(sql);
-    const doc = "SWEEP-FAIL-0001";
+    const doc = RegsDocumentId.parse("SWEEP-FAIL-0001");
     const mod = "2026-05-10T00:00:00Z";
     const maxFailAttempts = 2;
     const retryMs = 6 * 3_600_000;
@@ -1650,7 +1673,7 @@ try {
     );
     await runMigrations(sql);
 
-    const DOC = "FR-ONLY-DOC-0001";
+    const DOC = RegsDocumentId.parse("FR-ONLY-DOC-0001");
     const FRNUM = "2025-99933";
     const OCD = OcdId.parse(`ocd-participation-window/federal/${FRNUM}`);
 

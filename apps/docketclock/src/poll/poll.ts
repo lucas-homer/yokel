@@ -94,6 +94,7 @@ import {
   deadLetteredKeys,
 } from "./dead-letter.js";
 import type { OcdId } from "@yokel/contracts";
+import { RegsDocumentId } from "@yokel/contracts";
 
 const SOURCE = "regulations_gov";
 
@@ -107,7 +108,7 @@ export interface PollDeps {
     pageNumber: number;
   }): Promise<RegsListItem[]>;
   /** Fetch one document detail by documentId. Defaults to fetchRegsDocument. */
-  fetchDetail(documentId: string): Promise<unknown>;
+  fetchDetail(documentId: RegsDocumentId): Promise<unknown>;
   /** The clock. Defaults to () => new Date(). */
   now(): Date;
 }
@@ -219,7 +220,7 @@ function resolveDeps(deps?: Partial<PollDeps>): PollDeps {
  */
 interface StaleOpenWindow {
   ocd_id: OcdId;
-  regs_document_id: string;
+  regs_document_id: RegsDocumentId;
 }
 
 export async function pollRegsOnce(
@@ -511,13 +512,13 @@ export async function pollRegsOnce(
   for (const dl of dlRetry) {
     summary.deadLetterRetried++;
     try {
-      const detail = await d.fetchDetail(dl.document_key);
+      const detail = await d.fetchDetail(RegsDocumentId.parse(dl.document_key));
       const candidate = parseRegsObservation(detail);
       const { inserted, ocdId } = await ingestObservation(sql, candidate);
       if (inserted) summary.transitions++;
       await reconcileOcdId(sql, ocdId, now);
       // FULL-success stamp only (adversary RB-2, same as both passes above).
-      await stampChecked(sql, dl.document_key, now);
+      await stampChecked(sql, RegsDocumentId.parse(dl.document_key), now);
       // Recovery: clear the dead-letter and count it. clearDeadLetter returns true (the row existed).
       if (await clearDeadLetter(sql, SOURCE, dl.document_key))
         summary.recovered++;

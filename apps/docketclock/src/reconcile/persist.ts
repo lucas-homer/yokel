@@ -47,6 +47,11 @@ import {
 } from "./amendment.js";
 import type { Adjudicator } from "../adjudicator/port.js";
 import type { OcdId } from "@yokel/contracts";
+import type {
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 
 export interface PersistResult {
   inserted: boolean; // true if this was a first-time insert of the window
@@ -57,7 +62,7 @@ interface StoredWindowRow {
   resolved_close_utc: string | null;
   version: number;
   change_history: ChangeHistoryEntry[];
-  current_observation_ids: string[];
+  current_observation_ids: ObservationId[];
 }
 
 /** Compare two nullable close instants for equality (normalize via Date so offset/Z forms match). */
@@ -249,14 +254,14 @@ export async function loadObservations(
 ): Promise<Observation[]> {
   const rows = await sql<
     {
-      observation_id: string;
+      observation_id: ObservationId;
       ocd_id: OcdId;
       // Derived from the contract union (the #115 review note): a hand-listed union went stale the
       // moment 0.10.0 added human_review — and reconcile-v2 READS those rows, so a silent drop here
       // would silently disable supersedence for a future 5th source too.
       source: ObservationSource;
-      fr_document_number: string | null;
-      regs_document_id: string | null;
+      fr_document_number: FrDocumentNumber | null;
+      regs_document_id: RegsDocumentId | null;
       regs_object_id: string | null;
       payload_hash: string;
       fetched_at: Date;
@@ -287,15 +292,15 @@ export async function loadObservations(
 
 /** A latest-FR-observation row (plus its latest govinfo text) as the amendment loader reads it. */
 export interface FrAmendmentRow {
-  observation_id: string;
+  observation_id: ObservationId;
   ocd_id: OcdId;
-  fr_document_number: string | null;
+  fr_document_number: FrDocumentNumber | null;
   is_extension: boolean;
   is_correction: boolean;
   is_withdrawal: boolean;
   is_reopening: boolean;
   raw: unknown;
-  govinfo_observation_id: string | null;
+  govinfo_observation_id: ObservationId | null;
   govinfo_text: string | null;
   /** When this FR row / its latest govinfo row were fetched, and their payload hashes (§7 freshness + the review write's evidence binding). */
   fetched_at?: Date | string | null;
@@ -312,7 +317,7 @@ export interface AmendmentEvidenceRow {
   source: "federal_register" | "govinfo";
   /** the AMENDMENT document's window (not the window being derived). */
   ocd_id: OcdId;
-  observation_id: string;
+  observation_id: ObservationId;
   payload_hash: string;
   fetched_at: string | null;
 }
@@ -378,7 +383,7 @@ interface CorpusFrRow {
   at: number; // fetched_at, epoch ms
 }
 interface CorpusGovRow {
-  observation_id: string;
+  observation_id: ObservationId;
   at: number;
   fetched_at: Date | string;
   raw_dates_text: string | null;
@@ -486,10 +491,10 @@ async function buildAmendmentCorpus(
     "SELECT amendment corpus",
     () => sql<
       {
-        observation_id: string;
+        observation_id: ObservationId;
         ocd_id: OcdId;
         source: "federal_register" | "govinfo";
-        fr_document_number: string | null;
+        fr_document_number: FrDocumentNumber | null;
         is_extension: boolean;
         is_correction: boolean;
         is_withdrawal: boolean;
@@ -825,7 +830,8 @@ export function amendmentInputsFromRows(
     const bFr = extractFr(r.raw);
     evidence.push({
       ocd_id: r.ocd_id,
-      fr_document_number: b.fr_document_number ?? "",
+      // Unchanged behaviour: a B side with no FR number keeps the empty placeholder.
+      fr_document_number: b.fr_document_number ?? ("" as FrDocumentNumber),
       fr_observation_id: r.observation_id,
       govinfo_observation_id: r.govinfo_observation_id,
       publication_date: b.publication_date,
@@ -887,8 +893,8 @@ export interface ChainPersistResult {
 function pairKey(c: {
   ocd_id: OcdId;
   ocd_id_b: OcdId;
-  observation_a_id: string;
-  observation_b_id: string;
+  observation_a_id: ObservationId;
+  observation_b_id: ObservationId;
 }): string {
   return `${c.ocd_id}|${c.ocd_id_b}|${c.observation_a_id}|${c.observation_b_id}`;
 }

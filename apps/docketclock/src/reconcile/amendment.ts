@@ -20,13 +20,14 @@
  */
 import type { LinkBasis } from "./chain.js";
 import type { OcdId } from "@yokel/contracts";
+import type { FrDocumentNumber, ObservationId } from "@yokel/contracts";
 
 /** One deterministically linked amendment B of an original A — everything the resolver may read. */
 export interface AmendmentEvidence {
   ocd_id: OcdId;
-  fr_document_number: string;
-  fr_observation_id: string;
-  govinfo_observation_id: string | null;
+  fr_document_number: FrDocumentNumber;
+  fr_observation_id: ObservationId;
+  govinfo_observation_id: ObservationId | null;
   publication_date: string; // B's FR publication_date
   is_extension: boolean;
   is_correction: boolean;
@@ -52,7 +53,7 @@ export type AmendmentOutcome =
       date: string /* YYYY-MM-DD Eastern */;
       amendment: AmendmentEvidence;
       change: "extension" | "correction";
-      observation_ids: string[];
+      observation_ids: ObservationId[];
       /**
        * Non-fatal notes behind an amended outcome — e.g. B's own FR comments_close_on ignored as an FR
        * extraction error. Present only when non-empty (an outcome with nothing to note has no key).
@@ -65,7 +66,7 @@ export type AmendmentOutcome =
 export interface AmendmentOriginal {
   fr_close: string | null;
   publication_date: string | null;
-  fr_document_number: string | null;
+  fr_document_number: FrDocumentNumber | null;
 }
 
 // ── dates ───────────────────────────────────────────────────────────────────────────────────────────
@@ -896,7 +897,7 @@ export function resolveAmendedClose(
   if (chain.length === 0) return { kind: "none" };
 
   const win = chain.at(-1)!;
-  const observationIds: string[] = [];
+  const observationIds: ObservationId[] = [];
   for (const { e, v } of chain) {
     if (!observationIds.includes(e.fr_observation_id))
       observationIds.push(e.fr_observation_id);

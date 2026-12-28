@@ -7,15 +7,19 @@ import {
 const original = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 const evidence = (
   overrides: Partial<AmendmentEvidence> = {},
 ): AmendmentEvidence => ({
   ocd_id: OcdId.parse("ocd-participation-window/federal/2026-20000"),
-  fr_document_number: "2026-20000",
-  fr_observation_id: "00000000-0000-4000-8000-000000000001",
-  govinfo_observation_id: "00000000-0000-4000-8000-000000000002",
+  fr_document_number: FrDocumentNumber.parse("2026-20000"),
+  fr_observation_id: ObservationId.parse(
+    "00000000-0000-4000-8000-000000000001",
+  ),
+  govinfo_observation_id: ObservationId.parse(
+    "00000000-0000-4000-8000-000000000002",
+  ),
   publication_date: "2026-10-01",
   is_extension: true,
   is_correction: false,
@@ -63,7 +67,7 @@ test("second extension before the extended close does not revert to original dea
   const result = resolveAmendedClose(original, [
     evidence({ govinfo_text: "Comments are extended to November 2, 2026." }),
     evidence({
-      fr_document_number: "2026-21000",
+      fr_document_number: FrDocumentNumber.parse("2026-21000"),
       publication_date: "2026-10-20",
       govinfo_text: "Comments are extended to November 20, 2026.",
     }),
@@ -115,7 +119,12 @@ test("GovInfo timeout also bounds reading a stalled response body", async () => 
 
 import { readFileSync } from "node:fs";
 import { reconcile } from "../src/reconcile/reconcile.js";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+} from "@yokel/contracts";
 test("a pin predating newly published amendment must be re-reviewed", () => {
   const stored: Observation[] = JSON.parse(
     readFileSync(
@@ -132,7 +141,7 @@ test("a pin predating newly published amendment must be re-reviewed", () => {
   )!;
   const pin: Observation = {
     ...fr,
-    observation_id: "ffffffff-0000-4000-8000-000000000001",
+    observation_id: ObservationId.parse("ffffffff-0000-4000-8000-000000000001"),
     source: "human_review",
     fetched_at: "2026-10-01T00:00:00.000Z",
     raw: {
@@ -147,7 +156,7 @@ test("a pin predating newly published amendment must be re-reviewed", () => {
     {
       fr_close: "2026-10-13",
       publication_date: "2026-09-10",
-      fr_document_number: "2026-18481",
+      fr_document_number: FrDocumentNumber.parse("2026-18481"),
     },
     [
       evidence({

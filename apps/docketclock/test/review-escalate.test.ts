@@ -36,7 +36,7 @@ import {
   reviewShow,
 } from "../src/review/core.js";
 import type { HonoredVerdict } from "../src/reconcile/reconcile.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, ObservationId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -73,26 +73,26 @@ const T0 = new Date("2026-09-02T00:00:00Z");
 
 // ── honoredIsThisWrite (pure) — the dedupe-path identity rule from review round 1 ───────────────────
 {
-  const h = (observation_id: string, payload_hash: string) =>
+  const h = (observation_id: ObservationId, payload_hash: string) =>
     ({ observation: { observation_id, payload_hash } }) as HonoredVerdict;
   assert(
     "honoredIsThisWrite: inserted write matches by observation id",
-    honoredIsThisWrite(h("o1", "h1"), {
-      observationId: "o1",
+    honoredIsThisWrite(h(ObservationId.parse("o1"), "h1"), {
+      observationId: ObservationId.parse("o1"),
       payloadHash: "h1",
     }) &&
-      !honoredIsThisWrite(h("o2", "h1"), {
-        observationId: "o1",
+      !honoredIsThisWrite(h(ObservationId.parse("o2"), "h1"), {
+        observationId: ObservationId.parse("o1"),
         payloadHash: "h1",
       }),
   );
   assert(
     "honoredIsThisWrite: deduped write matches by payload hash only — a concurrent superseding verdict (different hash) is NOT this write",
-    honoredIsThisWrite(h("o9", "h1"), {
+    honoredIsThisWrite(h(ObservationId.parse("o9"), "h1"), {
       observationId: null,
       payloadHash: "h1",
     }) &&
-      !honoredIsThisWrite(h("o9", "h2"), {
+      !honoredIsThisWrite(h(ObservationId.parse("o9"), "h2"), {
         observationId: null,
         payloadHash: "h1",
       }),

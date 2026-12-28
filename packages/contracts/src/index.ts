@@ -3,7 +3,7 @@
  * (Watershed Watch). Verticals join on stable OCD-IDs, never internal UUIDs.
  *
  * ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
- * │ FROZEN @ 0.12.1 (2026-12-28)                                                                   │
+ * │ FROZEN @ 0.12.2 (2026-12-28)                                                                   │
  * │                                                                                               │
  * │ LOCKED (builders may propose changes; the contract-keeper adjudicates — nobody else edits):   │
  * │   • Confidence / ConflictFlag / WindowType / WindowStatus enums.                              │
@@ -82,6 +82,14 @@
  * └─────────────────────────────────────────────────────────────────────────────────────────────┘
  *
  * REVISIONS
+ *   • 0.12.2 (2026-12-28) — ObservationId, FrDocumentNumber and RegsDocumentId are BRANDED types
+ *       (docs/plans/quality-ladder.md, rung 2, after OcdId @0.12.1). TYPE-ONLY: none of the three gains a
+ *       format rule, every wire shape and parse result is unchanged, and each is still a string at runtime.
+ *       They brand every observation-id field (Observation, ObservationTarget, Provenance, ChangeHistoryEntry,
+ *       ParticipationWindow.current_observation_ids, ConflictRecord a/b, AccuracyVerdict) and both document-id
+ *       fields (Observation, ParticipationWindow), so the compiler refuses an FR document number where a
+ *       Regulations.gov id belongs, or either where an observation id belongs. Source adapters parse at the
+ *       edge; rows read from Postgres are typed at the query.
  *   • 0.12.1 (2026-12-28) — OcdId is a BRANDED type (docs/plans/quality-ladder.md, rung 2). TYPE-ONLY:
  *       the regex, the parse behaviour and every wire shape are unchanged, and an OcdId is still a string
  *       at runtime. What changes is the compiler: a plain string (an FR document number, an observation
@@ -350,6 +358,22 @@ export const ObservationSource = z.enum([
 export type ObservationSource = z.infer<typeof ObservationSource>;
 
 /**
+ * An observation's immutable log-row id (internal; NOT the public join key — that is OcdId). Branded so a
+ * window id, a document number or any other string can't be passed where an observation id belongs.
+ * No format rule: the log mints these, so the brand guards mix-ups, not syntax.
+ */
+export const ObservationId = z.string().brand<"ObservationId">();
+export type ObservationId = z.infer<typeof ObservationId>;
+
+/** A Federal Register document number (e.g. 2018-27875, E9-12345) as FR publishes it. */
+export const FrDocumentNumber = z.string().brand<"FrDocumentNumber">();
+export type FrDocumentNumber = z.infer<typeof FrDocumentNumber>;
+
+/** A Regulations.gov document id (e.g. EPA-HQ-OAR-2021-0317-0001), the human-facing id on the portal. */
+export const RegsDocumentId = z.string().brand<"RegsDocumentId">();
+export type RegsDocumentId = z.infer<typeof RegsDocumentId>;
+
+/**
  * Stable Open Civic Data identifier — the cross-system join key.
  * Federal scheme: ocd-participation-window/federal/{frDocNum}
  *   (or regs:{regsObjectId} when the FR document number is absent).
@@ -509,7 +533,7 @@ export type HumanReviewVerdict = z.infer<typeof HumanReviewVerdict>;
  * superRefine — see observationRawInvariant). `Observation` below is the canonical validating schema.
  */
 export const ObservationFields = z.object({
-  observation_id: z.string(), // immutable log row id (internal; NOT the public key)
+  observation_id: ObservationId, // immutable log row id (internal; NOT the public key)
 
   // OCD linkage — which window(s) this row feeds is expressed via observation_targets (M:N), but the
   // primary derived window is carried for the common 1:1 case + indexing.
@@ -518,8 +542,8 @@ export const ObservationFields = z.object({
   source: ObservationSource,
 
   // source document identifiers as fetched
-  fr_document_number: z.string().nullable(),
-  regs_document_id: z.string().nullable(),
+  fr_document_number: FrDocumentNumber.nullable(),
+  regs_document_id: RegsDocumentId.nullable(),
   regs_object_id: z.string().nullable(),
 
   payload_hash: PayloadHash, // sha256 of `raw`
@@ -596,7 +620,7 @@ export type Observation = z.infer<typeof Observation>;
  * fk) is what prevents the "second window silently goes stale" failure.
  */
 export const ObservationTarget = z.object({
-  observation_id: z.string(),
+  observation_id: ObservationId,
   ocd_id: OcdId, // a window this observation contributes to
 });
 export type ObservationTarget = z.infer<typeof ObservationTarget>;
@@ -606,8 +630,8 @@ export type ObservationTarget = z.infer<typeof ObservationTarget>;
  * current window version. A read-model summary over the log, not a source of truth.
  */
 export const Provenance = z.object({
-  agreeing_observation_ids: z.array(z.string()).default([]),
-  conflicting_observation_ids: z.array(z.string()).default([]),
+  agreeing_observation_ids: z.array(ObservationId).default([]),
+  conflicting_observation_ids: z.array(ObservationId).default([]),
 });
 export type Provenance = z.infer<typeof Provenance>;
 
@@ -619,7 +643,7 @@ export type Provenance = z.infer<typeof Provenance>;
 export const ChangeHistoryEntry = z.object({
   version: z.number().int().nonnegative(),
   resolved_close_utc: z.string().datetime().nullable(),
-  observation_ids: z.array(z.string()).default([]),
+  observation_ids: z.array(ObservationId).default([]),
   changed_at: z.string().datetime(),
 });
 export type ChangeHistoryEntry = z.infer<typeof ChangeHistoryEntry>;
@@ -641,8 +665,8 @@ export const ParticipationWindow = z
     ocd_id: OcdId,
 
     // identifiers (all carried; frDocNum is primary join, docket_id/RIN are fallbacks)
-    fr_document_number: z.string().nullable(),
-    regs_document_id: z.string().nullable(),
+    fr_document_number: FrDocumentNumber.nullable(),
+    regs_document_id: RegsDocumentId.nullable(),
     regs_object_id: z.string().nullable(),
     docket_id: z.array(z.string()).default([]),
     rin: z.string().nullable(),
@@ -669,7 +693,7 @@ export const ParticipationWindow = z
 
     // provenance / versioning
     version: z.number().int().nonnegative(),
-    current_observation_ids: z.array(z.string()).default([]),
+    current_observation_ids: z.array(ObservationId).default([]),
     provenance: Provenance,
     change_history: z.array(ChangeHistoryEntry).default([]),
   })
@@ -751,8 +775,8 @@ export const ConflictRecord = z
   .object({
     ocd_id: OcdId, // side A's window (the only window for cross_source)
     // the two disagreeing observations (by log id) + their source provenance
-    observation_a_id: z.string(),
-    observation_b_id: z.string(),
+    observation_a_id: ObservationId,
+    observation_b_id: ObservationId,
     source_a: ObservationSource,
     source_b: ObservationSource,
     conflict_flags: z.array(ConflictFlag).min(1), // a conflict record always names at least one flag
@@ -877,7 +901,7 @@ export const AccuracyVerdict = z
   .object({
     was_correct: z.boolean().nullable(), // null ⇔ basis 'unverified_lapsed' (the explicit abstention)
     basis: AccuracyBasis,
-    contradicting_observation_ids: z.array(z.string()).default([]), // log-row ids proving a miss
+    contradicting_observation_ids: z.array(ObservationId).default([]), // log-row ids proving a miss
   })
   .superRefine((v, ctx) => {
     // (1) lapsed ⇔ null — both directions.

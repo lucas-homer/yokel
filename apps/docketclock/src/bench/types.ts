@@ -1,4 +1,5 @@
 import type { OcdId } from "@yokel/contracts";
+import type { FrDocumentNumber, RegsDocumentId } from "@yokel/contracts";
 /**
  * Agent-vs-DocketClock benchmark — shared shapes (design: the "Agent vs DocketClock: test design" doc).
  *
@@ -31,8 +32,8 @@ export interface Item {
   question: string;
   expect: Expectation;
   refs: {
-    fr_document_number: string | null;
-    regs_document_id: string | null;
+    fr_document_number: FrDocumentNumber | null;
+    regs_document_id: RegsDocumentId | null;
     docket_id: string | null;
   };
   /** Arm D: what DocketClock itself says, with no model in the loop. null where it does not apply. */

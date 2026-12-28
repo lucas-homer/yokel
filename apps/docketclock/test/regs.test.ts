@@ -18,7 +18,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Observation } from "@yokel/contracts";
+import { Observation, ObservationId, RegsDocumentId } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import {
@@ -99,7 +99,7 @@ assert(
   cand.payload_hash,
 );
 const contract = Observation.safeParse({
-  observation_id: "00000000-0000-0000-0000-000000000000",
+  observation_id: ObservationId.parse("00000000-0000-0000-0000-000000000000"),
   ...cand,
 });
 assert(
@@ -233,9 +233,18 @@ await rejects(
 
 // ── DEDUPE by documentId — keep the latest lastModifiedDate ──────────────────────────────────────────
 const deduped = dedupeByDocumentId([
-  { documentId: "A", lastModifiedDate: "2025-06-01T00:00:00Z" },
-  { documentId: "A", lastModifiedDate: "2025-06-02T00:00:00Z" },
-  { documentId: "B", lastModifiedDate: "2025-06-01T00:00:00Z" },
+  {
+    documentId: RegsDocumentId.parse("A"),
+    lastModifiedDate: "2025-06-01T00:00:00Z",
+  },
+  {
+    documentId: RegsDocumentId.parse("A"),
+    lastModifiedDate: "2025-06-02T00:00:00Z",
+  },
+  {
+    documentId: RegsDocumentId.parse("B"),
+    lastModifiedDate: "2025-06-01T00:00:00Z",
+  },
 ]);
 assert(
   "dedupeByDocumentId collapses to unique ids",

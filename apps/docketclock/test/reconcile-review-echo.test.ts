@@ -28,7 +28,14 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { HumanReviewVerdict, type Observation, OcdId } from "@yokel/contracts";
+import {
+  HumanReviewVerdict,
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 import { reconcile } from "../src/reconcile/reconcile.js";
 import { frCloseDateToUtcInstant } from "../src/reconcile/eastern-date.js";
 
@@ -51,11 +58,14 @@ function source(
   id?: string,
 ): Observation {
   return {
-    observation_id: id ?? `${src}-${fetched_at}`,
+    observation_id: ObservationId.parse(id ?? `${src}-${fetched_at}`),
     ocd_id: OCD,
     source: src,
-    fr_document_number: "2026-08826",
-    regs_document_id: src === "regulations_gov" ? "FDA-2026-N-2886-0001" : null,
+    fr_document_number: FrDocumentNumber.parse("2026-08826"),
+    regs_document_id:
+      src === "regulations_gov"
+        ? RegsDocumentId.parse("FDA-2026-N-2886-0001")
+        : null,
     regs_object_id: null,
     payload_hash: createHash("sha256")
       .update(JSON.stringify(raw))

@@ -6,7 +6,12 @@ import { strict as a } from "node:assert";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  ObservationId,
+  FrDocumentNumber,
+} from "@yokel/contracts";
 import type {
   AmendmentEvidence,
   AmendmentOutcome,
@@ -44,15 +49,15 @@ const NOW = new Date("2026-10-20T12:00:00Z");
 const stored: Observation[] = JSON.parse(
   readFileSync(join(ROOT, "stored/observations.json"), "utf8"),
 );
-const ocd = (doc: string) =>
+const ocd = (doc: FrDocumentNumber) =>
   OcdId.parse(`ocd-participation-window/federal/${doc}`);
-const observations = (doc: string) =>
+const observations = (doc: FrDocumentNumber) =>
   stored.filter((o) => o.ocd_id === ocd(doc));
-const api = (doc: string) =>
+const api = (doc: FrDocumentNumber) =>
   JSON.parse(readFileSync(join(ROOT, "fr-api", `${doc}.json`), "utf8"));
-const html = (doc: string) =>
+const html = (doc: FrDocumentNumber) =>
   readFileSync(join(ROOT, "govinfo", `${doc}.htm`), "utf8");
-const frRow = (doc: string): Observation => {
+const frRow = (doc: FrDocumentNumber): Observation => {
   const row = observations(doc)
     .filter((o) => o.source === "federal_register")
     .sort(
@@ -64,7 +69,7 @@ const frRow = (doc: string): Observation => {
   a.ok(row, `missing stored FR observation for ${doc}`);
   return row;
 };
-const rawFr = (doc: string): any => frRow(doc).raw;
+const rawFr = (doc: FrDocumentNumber): any => frRow(doc).raw;
 function summary(w: ReturnType<typeof reconcile>["window"]) {
   return {
     close: w.resolved_close_utc,
@@ -145,7 +150,10 @@ const baseline = {
 
 for (const [doc, expected] of Object.entries(baseline)) {
   test(`${doc}: no-amendment derivation matches concrete main baseline`, () => {
-    a.deepEqual(summary(reconcile(observations(doc), NOW).window), expected);
+    a.deepEqual(
+      summary(reconcile(observations(FrDocumentNumber.parse(doc)), NOW).window),
+      expected,
+    );
   });
 }
 test("FR parser is version fr-v3", () => a.equal(PARSER_VERSION, "fr-v3"));
@@ -153,12 +161,19 @@ test("reconciler is version reconcile-v2.4", () =>
   a.equal(RECONCILER_VERSION, "reconcile-v2.4"));
 test("IRS C1 fixture: correction_of sets correction flag and survives parseFrObservation", () => {
   a.equal(
-    frRow("C1-2026-18574").is_correction,
+    frRow(FrDocumentNumber.parse("C1-2026-18574")).is_correction,
     false,
     "fixture must exercise old fr-v2 row",
   );
-  a.equal(frNoticeFlags(api("C1-2026-18574")).is_correction, true);
-  a.equal(parseFrObservation(api("C1-2026-18574")).is_correction, true);
+  a.equal(
+    frNoticeFlags(api(FrDocumentNumber.parse("C1-2026-18574"))).is_correction,
+    true,
+  );
+  a.equal(
+    parseFrObservation(api(FrDocumentNumber.parse("C1-2026-18574")))
+      .is_correction,
+    true,
+  );
 });
 test("blank correction_of is not a correction", () => {
   for (const correction_of of [null, "", "   "]) {
@@ -222,7 +237,7 @@ try {
     } = gov;
     const { resolveAmendedClose } = amendment;
     const { linkBasis, chainReconcile, chainAmbiguousPairs } = chain;
-    const govObservation = (doc: string) => {
+    const govObservation = (doc: FrDocumentNumber) => {
       const raw = api(doc);
       return parseGovinfoObservation({
         frDocNum: doc,
@@ -233,7 +248,7 @@ try {
       });
     };
     const urlDoc = (url: string) => url.split("/").at(-1)!;
-    function candidate(doc: string, withGov = false): ChainCandidate {
+    function candidate(doc: FrDocumentNumber, withGov = false): ChainCandidate {
       const row = stored.find(
         (o) => o.ocd_id === ocd(doc) && o.source === "federal_register",
       );
@@ -242,7 +257,8 @@ try {
       return {
         ocd_id: ocd(doc),
         fr_observation_id:
-          row?.observation_id ?? "00000000-0000-4000-8000-000000000193",
+          row?.observation_id ??
+          ObservationId.parse("00000000-0000-4000-8000-000000000193"),
         fr_document_number: doc,
         docket_ids: raw.docket_ids ?? [],
         rin: raw.regulation_id_numbers?.[0] ?? null,
@@ -280,7 +296,7 @@ try {
         fr_document_number: b.fr_document_number!,
         fr_observation_id: b.fr_observation_id,
         govinfo_observation_id: b.govinfo_text
-          ? "00000000-0000-4000-8000-000000000099"
+          ? ObservationId.parse("00000000-0000-4000-8000-000000000099")
           : null,
         publication_date: b.publication_date!,
         is_extension: b.is_extension,
@@ -293,12 +309,15 @@ try {
         basis,
       };
     }
-    const original = (doc: string) => ({
+    const original = (doc: FrDocumentNumber) => ({
       fr_close: rawFr(doc).comments_close_on ?? null,
       publication_date: rawFr(doc).publication_date,
       fr_document_number: doc,
     });
-    function outcomeFor(aDoc: string, bs: ChainCandidate[]): AmendmentOutcome {
+    function outcomeFor(
+      aDoc: FrDocumentNumber,
+      bs: ChainCandidate[],
+    ): AmendmentOutcome {
       const ca = candidate(aDoc);
       const all = [ca, ...bs];
       const links = chainReconcile(all, NOW);
@@ -311,7 +330,7 @@ try {
       });
       return resolveAmendedClose(original(aDoc), ev);
     }
-    function unchanged(doc: keyof typeof baseline, outcome: AmendmentOutcome) {
+    function unchanged(doc: FrDocumentNumber, outcome: AmendmentOutcome) {
       a.notEqual(outcome.kind, "amended");
       const before = reconcile(observations(doc), NOW);
       const after = reconcile(observations(doc), NOW, { amendment: outcome });
@@ -320,7 +339,10 @@ try {
         before,
         "none/ambiguous must preserve the entire result, including conflict and provenance",
       );
-      a.deepEqual(summary(after.window), baseline[doc]);
+      a.deepEqual(
+        summary(after.window),
+        baseline[doc as keyof typeof baseline],
+      );
     }
 
     test("GovInfo plain text strips markup, decodes named/decimal/hex entities and normalizes CRLF", () => {
@@ -374,7 +396,11 @@ try {
       );
     });
     test("GovInfo observations preserve real upstream raw/html/hash, own identity and false flags", () => {
-      for (const doc of ["2026-20328", "2026-19710", "C1-2026-18574"]) {
+      for (const doc of [
+        FrDocumentNumber.parse("2026-20328"),
+        FrDocumentNumber.parse("2026-19710"),
+        FrDocumentNumber.parse("C1-2026-18574"),
+      ]) {
         const obs = govObservation(doc);
         const raw = api(doc);
         const expectedRaw = {
@@ -405,33 +431,37 @@ try {
         );
       }
       a.ok(
-        govObservation("2026-19710").raw_dates_text?.includes("(91 FR 57828)"),
+        govObservation(
+          FrDocumentNumber.parse("2026-19710"),
+        ).raw_dates_text?.includes("(91 FR 57828)"),
       );
       a.ok(
-        govObservation("C1-2026-18574").raw_dates_text?.includes("should read"),
+        govObservation(
+          FrDocumentNumber.parse("C1-2026-18574"),
+        ).raw_dates_text?.includes("should read"),
       );
     });
 
     for (const [doc, bDoc, basis, date, close, change] of [
       [
-        "2026-18481",
-        "2026-20328",
+        FrDocumentNumber.parse("2026-18481"),
+        FrDocumentNumber.parse("2026-20328"),
         "docket_rin",
         "2026-11-02",
         "2026-11-03T04:59:59.000Z",
         "extension",
       ],
       [
-        "2026-18531",
-        "2026-19710",
+        FrDocumentNumber.parse("2026-18531"),
+        FrDocumentNumber.parse("2026-19710"),
         "citation",
         "2026-11-02",
         "2026-11-03T04:59:59.000Z",
         "extension",
       ],
       [
-        "2026-18574",
-        "C1-2026-18574",
+        FrDocumentNumber.parse("2026-18574"),
+        FrDocumentNumber.parse("C1-2026-18574"),
         "correction_of",
         "2026-10-26",
         "2026-10-27T03:59:59.000Z",
@@ -481,41 +511,61 @@ try {
       });
     }
     test("USDA: no GovInfo means no citation basis and truncated FR text yields none, unchanged", () => {
-      const ca = candidate("2026-18531");
-      const cb = candidate("2026-19710");
+      const ca = candidate(FrDocumentNumber.parse("2026-18531"));
+      const cb = candidate(FrDocumentNumber.parse("2026-19710"));
       a.equal(linkBasis(ca, cb, index([ca, cb])), null);
       a.equal(chainAmbiguousPairs([ca, cb], NOW).length, 1);
       a.deepEqual(
-        resolveAmendedClose(original("2026-18531"), [evidence(cb, "citation")]),
+        resolveAmendedClose(original(FrDocumentNumber.parse("2026-18531")), [
+          evidence(cb, "citation"),
+        ]),
         { kind: "none" },
       );
-      const actual = outcomeFor("2026-18531", [cb]);
+      const actual = outcomeFor(FrDocumentNumber.parse("2026-18531"), [cb]);
       a.deepEqual(actual, { kind: "none" });
-      unchanged("2026-18531", actual);
+      unchanged(FrDocumentNumber.parse("2026-18531"), actual);
     });
     test("USDA: bad own close is publication date and cannot override verified November 2", () => {
-      const ev = evidence(candidate("2026-19710", true), "citation");
+      const ev = evidence(
+        candidate(FrDocumentNumber.parse("2026-19710"), true),
+        "citation",
+      );
       a.equal(ev.fr_comments_close_on, "2026-09-11");
-      const result = resolveAmendedClose(original("2026-18531"), [ev]);
+      const result = resolveAmendedClose(
+        original(FrDocumentNumber.parse("2026-18531")),
+        [ev],
+      );
       a.equal(result.kind, "amended");
       if (result.kind === "amended") a.equal(result.date, "2026-11-02");
     });
     test("IRS correction that changes non-date text yields none and never changes the window", () => {
       const ev = {
-        ...evidence(candidate("C1-2026-18574", true), "correction_of"),
+        ...evidence(
+          candidate(FrDocumentNumber.parse("C1-2026-18574"), true),
+          "correction_of",
+        ),
         govinfo_text:
           'In proposed rule document 2026-18574 beginning on page 57968, in the ADDRESSES section, "Room 100" should read "Room 200".',
       };
-      const result = resolveAmendedClose(original("2026-18574"), [ev]);
+      const result = resolveAmendedClose(
+        original(FrDocumentNumber.parse("2026-18574")),
+        [ev],
+      );
       a.deepEqual(result, { kind: "none" });
       a.deepEqual(
-        reconcile(observations("2026-18574"), NOW, { amendment: result }),
-        reconcile(observations("2026-18574"), NOW),
+        reconcile(observations(FrDocumentNumber.parse("2026-18574")), NOW, {
+          amendment: result,
+        }),
+        reconcile(observations(FrDocumentNumber.parse("2026-18574")), NOW),
       );
     });
-    for (const doc of ["2026-08068", "2026-08077", "2026-10969"] as const) {
+    for (const doc of [
+      FrDocumentNumber.parse("2026-08068"),
+      FrDocumentNumber.parse("2026-08077"),
+      FrDocumentNumber.parse("2026-10969"),
+    ] as const) {
       test(`PHMSA meeting 2026-19351 never moves ${doc}`, () => {
-        const cb = candidate("2026-19351", true);
+        const cb = candidate(FrDocumentNumber.parse("2026-19351"), true);
         a.equal(
           cb.is_extension ||
             cb.is_reopening ||
@@ -530,7 +580,7 @@ try {
         test(`PHMSA synthetic ${flag} citing ${doc} stays unchanged (post-lapse/reopening)`, () => {
           const ca = candidate(doc);
           const cb = {
-            ...candidate("2026-19351", true),
+            ...candidate(FrDocumentNumber.parse("2026-19351"), true),
             [flag]: true,
             title: `${ca.title}; comment period`,
             govinfo_text: `(${ca.citation}) Comments must be received no later than November 20, 2026.`,
@@ -545,40 +595,59 @@ try {
       }
     }
     test("USCG reopening 2026-19895 leaves original 2026-17216 and its own window unchanged", () => {
-      const result = outcomeFor("2026-17216", [candidate("2026-19895", true)]);
+      const result = outcomeFor(FrDocumentNumber.parse("2026-17216"), [
+        candidate(FrDocumentNumber.parse("2026-19895"), true),
+      ]);
       a.equal(result.kind, "ambiguous");
-      unchanged("2026-17216", result);
+      unchanged(FrDocumentNumber.parse("2026-17216"), result);
       unchanged(
-        "2026-19895",
-        outcomeFor("2026-19895", [candidate("2026-17216")]),
+        FrDocumentNumber.parse("2026-19895"),
+        outcomeFor(FrDocumentNumber.parse("2026-19895"), [
+          candidate(FrDocumentNumber.parse("2026-17216")),
+        ]),
       );
     });
     test("ICE stored December 7 metadata remains unchanged without an FR amendment", () => {
-      a.equal(rawFr("2026-20660").comments_close_on, "2026-12-07");
       a.equal(
-        api("2026-20660").comments_close_on,
+        rawFr(FrDocumentNumber.parse("2026-20660")).comments_close_on,
+        "2026-12-07",
+      );
+      a.equal(
+        api(FrDocumentNumber.parse("2026-20660")).comments_close_on,
         "2026-11-09",
         "live fixture is deliberately different",
       );
-      unchanged("2026-20660", outcomeFor("2026-20660", []));
+      unchanged(
+        FrDocumentNumber.parse("2026-20660"),
+        outcomeFor(FrDocumentNumber.parse("2026-20660"), []),
+      );
     });
     test("ICE synthetic extension carrying rule + PRA deadlines is ambiguous, unchanged", () => {
       const ev = {
-        ...evidence(candidate("2026-20328"), "doc_number"),
+        ...evidence(
+          candidate(FrDocumentNumber.parse("2026-20328")),
+          "doc_number",
+        ),
         fr_comments_close_on: "2026-11-09",
-        fr_dates_text: api("2026-20660").dates,
+        fr_dates_text: api(FrDocumentNumber.parse("2026-20660")).dates,
         govinfo_text: null,
       };
-      const result = resolveAmendedClose(original("2026-20660"), [ev]);
+      const result = resolveAmendedClose(
+        original(FrDocumentNumber.parse("2026-20660")),
+        [ev],
+      );
       a.equal(result.kind, "ambiguous");
-      unchanged("2026-20660", result);
+      unchanged(FrDocumentNumber.parse("2026-20660"), result);
     });
     test("EPA portal-only extension leaves October 19 FR vs November 18 ET portal conflict unchanged", () => {
-      unchanged("2026-18134", outcomeFor("2026-18134", []));
+      unchanged(
+        FrDocumentNumber.parse("2026-18134"),
+        outcomeFor(FrDocumentNumber.parse("2026-18134"), []),
+      );
     });
 
-    const ca = candidate("2026-18531");
-    const cb = candidate("2026-19710", true);
+    const ca = candidate(FrDocumentNumber.parse("2026-18531"));
+    const cb = candidate(FrDocumentNumber.parse("2026-19710"), true);
     test("RIN alone under different dockets gives no basis or confident/ambiguous chain", () => {
       const x = {
         ...ca,
@@ -601,9 +670,11 @@ try {
     test("citation carried by two DISTINCT documents blocks citation linkage across the full candidate set", () => {
       const duplicate = {
         ...ca,
-        ocd_id: ocd("2026-99999"),
-        fr_document_number: "2026-99999",
-        fr_observation_id: "00000000-0000-4000-8000-000000009999",
+        ocd_id: ocd(FrDocumentNumber.parse("2026-99999")),
+        fr_document_number: FrDocumentNumber.parse("2026-99999"),
+        fr_observation_id: ObservationId.parse(
+          "00000000-0000-4000-8000-000000009999",
+        ),
         docket_ids: ["UNRELATED"],
       };
       a.equal(linkBasis(ca, cb, index([ca, cb, duplicate])), null);
@@ -699,18 +770,18 @@ try {
       }
     });
     test("structured correction_of takes precedence over other deterministic bases without docket", () => {
-      const originalIrs = candidate("2026-18574");
+      const originalIrs = candidate(FrDocumentNumber.parse("2026-18574"));
       const correctionIrs = {
-        ...candidate("C1-2026-18574", true),
+        ...candidate(FrDocumentNumber.parse("C1-2026-18574"), true),
         docket_ids: [],
       };
       // The stored 18574 row was fetched before C1 existed, so ITS corrections[] is empty; the live FR
       // record (fr-api fixture) lists C1. correction_of on B alone must carry the link either way.
       a.equal(originalIrs.corrections.length, 0);
       a.ok(
-        (api("2026-18574").corrections as string[]).some(
-          (u) => urlDoc(u) === "C1-2026-18574",
-        ),
+        (
+          api(FrDocumentNumber.parse("2026-18574")).corrections as string[]
+        ).some((u) => urlDoc(u) === FrDocumentNumber.parse("C1-2026-18574")),
       );
       a.equal(
         linkBasis(
@@ -731,9 +802,9 @@ try {
       a.equal(linkBasis(ca, y, index([ca, y])), null);
       a.equal(chainReconcile([ca, y], NOW).length, 0);
       a.equal(chainAmbiguousPairs([ca, y], NOW).length, 1);
-      const actual = outcomeFor("2026-18531", [y]);
+      const actual = outcomeFor(FrDocumentNumber.parse("2026-18531"), [y]);
       a.deepEqual(actual, { kind: "none" });
-      unchanged("2026-18531", actual);
+      unchanged(FrDocumentNumber.parse("2026-18531"), actual);
     });
     test("citation links still obey ordering, recency, and keyword deny-list", () => {
       for (const publication_date of [
@@ -774,7 +845,7 @@ try {
     });
 
     const base = evidence(cb, "citation");
-    const orig = original("2026-18531");
+    const orig = original(FrDocumentNumber.parse("2026-18531"));
     const resolve = (
       patch: Partial<AmendmentEvidence> = {},
       originalPatch = {},
@@ -882,8 +953,11 @@ try {
       );
     });
     test("correction supports GPO/straight/curly quotes only in DATES and only when old date matches", () => {
-      const corr = evidence(candidate("C1-2026-18574", true), "correction_of");
-      const old = original("2026-18574");
+      const corr = evidence(
+        candidate(FrDocumentNumber.parse("C1-2026-18574"), true),
+        "correction_of",
+      );
+      const old = original(FrDocumentNumber.parse("2026-18574"));
       for (const [left, right] of [
         ["``", "''"],
         ['"', '"'],
@@ -917,23 +991,33 @@ try {
       }
     });
     test("two correction pairs producing different dates are ambiguous", () => {
-      const corr = evidence(candidate("C1-2026-18574", true), "correction_of");
-      const result = resolveAmendedClose(original("2026-18574"), [
-        {
-          ...corr,
-          govinfo_text:
-            'In DATES, "October 16, 2026" should read "October 26, 2026"; "October 16, 2026" should read "October 27, 2026".',
-        },
-      ]);
+      const corr = evidence(
+        candidate(FrDocumentNumber.parse("C1-2026-18574"), true),
+        "correction_of",
+      );
+      const result = resolveAmendedClose(
+        original(FrDocumentNumber.parse("2026-18574")),
+        [
+          {
+            ...corr,
+            govinfo_text:
+              'In DATES, "October 16, 2026" should read "October 26, 2026"; "October 16, 2026" should read "October 27, 2026".',
+          },
+        ],
+      );
       a.equal(result.kind, "ambiguous");
     });
     test("correction may move earlier; repeated identical correction pairs are not ambiguous", () => {
-      const corr = evidence(candidate("C1-2026-18574", true), "correction_of");
+      const corr = evidence(
+        candidate(FrDocumentNumber.parse("C1-2026-18574"), true),
+        "correction_of",
+      );
       const pair =
         'In DATES, "October 16, 2026" should read "October 12, 2026".';
-      const result = resolveAmendedClose(original("2026-18574"), [
-        { ...corr, govinfo_text: `${pair} ${pair}` },
-      ]);
+      const result = resolveAmendedClose(
+        original(FrDocumentNumber.parse("2026-18574")),
+        [{ ...corr, govinfo_text: `${pair} ${pair}` }],
+      );
       a.equal(result.kind, "amended");
       if (result.kind === "amended") a.equal(result.date, "2026-10-12");
     });
@@ -941,7 +1025,9 @@ try {
       const later = {
         ...base,
         publication_date: "2026-10-01",
-        fr_observation_id: "00000000-0000-4000-8000-000000000100",
+        fr_observation_id: ObservationId.parse(
+          "00000000-0000-4000-8000-000000000100",
+        ),
         govinfo_text: "Comments close on November 9, 2026.",
       };
       for (const list of [
@@ -988,7 +1074,7 @@ try {
       a.equal(result.kind, "amended");
       if (result.kind !== "amended") return;
       a.deepEqual(result.observation_ids, [ev.fr_observation_id]);
-      const frOnly = observations("2026-18531").filter(
+      const frOnly = observations(FrDocumentNumber.parse("2026-18531")).filter(
         (o) => o.source === "federal_register",
       );
       const w = reconcile(frOnly, NOW, { amendment: result }).window;
@@ -1008,9 +1094,13 @@ try {
         fr_comments_close_on: "2026-11-09",
       });
       a.equal(result.kind, "amended");
-      const derived = reconcile(observations("2026-18531"), NOW, {
-        amendment: result,
-      });
+      const derived = reconcile(
+        observations(FrDocumentNumber.parse("2026-18531")),
+        NOW,
+        {
+          amendment: result,
+        },
+      );
       a.equal(derived.window.confidence, "conflicting");
       a.deepEqual([...derived.window.conflict_flags].sort(), [
         "fr_close_amended",
@@ -1023,7 +1113,7 @@ try {
       const result = resolve({
         govinfo_text: "Comments close on November 9, 2026.",
       });
-      const obs = observations("2026-18531");
+      const obs = observations(FrDocumentNumber.parse("2026-18531"));
       a.deepEqual(
         reconcile(obs, NOW, { amendment: result }).window,
         reconcile(obs, NOW).window,

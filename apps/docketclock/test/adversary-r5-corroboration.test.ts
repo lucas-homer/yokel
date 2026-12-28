@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  FrDocumentNumber,
+  ObservationId,
+} from "@yokel/contracts";
 import {
   resolveAmendedClose,
   type AmendmentEvidence,
@@ -31,13 +36,13 @@ const text =
 const original = {
   fr_close: "2026-10-13",
   publication_date: "2026-09-11",
-  fr_document_number: "2026-18531",
+  fr_document_number: FrDocumentNumber.parse("2026-18531"),
 };
 const e: AmendmentEvidence = {
   ocd_id: OcdId.parse("ocd-participation-window/federal/2026-19710"),
-  fr_document_number: "2026-19710",
-  fr_observation_id: "b",
-  govinfo_observation_id: "g",
+  fr_document_number: FrDocumentNumber.parse("2026-19710"),
+  fr_observation_id: ObservationId.parse("b"),
+  govinfo_observation_id: ObservationId.parse("g"),
   publication_date: "2026-09-25",
   is_extension: true,
   is_correction: false,

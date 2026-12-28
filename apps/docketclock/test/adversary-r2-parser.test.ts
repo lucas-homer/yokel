@@ -1,4 +1,4 @@
-import type { OcdId } from "@yokel/contracts";
+import { type OcdId, FrDocumentNumber, ObservationId } from "@yokel/contracts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import {
 const original = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 function ev(
   text: string,
@@ -21,9 +21,9 @@ function ev(
 ): AmendmentEvidence {
   return {
     ocd_id: "B" as OcdId,
-    fr_document_number: "2026-20000",
-    fr_observation_id: "b",
-    govinfo_observation_id: "g",
+    fr_document_number: FrDocumentNumber.parse("2026-20000"),
+    fr_observation_id: ObservationId.parse("b"),
+    govinfo_observation_id: ObservationId.parse("g"),
     publication_date: "2026-10-01",
     is_extension: true,
     is_correction: false,
@@ -40,9 +40,9 @@ test("R2 restatement must not bypass conflicting FR metadata", () => {
   const first = ev("Comments must be received on or before November 2, 2026.");
   const second = ev(first.govinfo_text!, {
     ocd_id: "C" as OcdId,
-    fr_observation_id: "c",
-    govinfo_observation_id: "gc",
-    fr_document_number: "2026-20001",
+    fr_observation_id: ObservationId.parse("c"),
+    govinfo_observation_id: ObservationId.parse("gc"),
+    fr_document_number: FrDocumentNumber.parse("2026-20001"),
     publication_date: "2026-10-20",
     fr_comments_close_on: "2026-11-20",
   });
@@ -78,9 +78,9 @@ test("R2 later unparsed comment deadline must not silently preserve earlier amen
   const second = ev("Comments should reach the agency by November 20, 2026.", {
     publication_date: "2026-10-20",
     ocd_id: "C" as OcdId,
-    fr_observation_id: "c",
-    govinfo_observation_id: "gc",
-    fr_document_number: "2026-20001",
+    fr_observation_id: ObservationId.parse("c"),
+    govinfo_observation_id: ObservationId.parse("gc"),
+    fr_document_number: FrDocumentNumber.parse("2026-20001"),
   });
   const got = resolveAmendedClose(original, [first, second]);
   assert.notEqual(got.kind, "amended", JSON.stringify(got));

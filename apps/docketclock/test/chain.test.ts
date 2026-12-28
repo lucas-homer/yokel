@@ -17,7 +17,7 @@ import {
   chainReconcile,
   type ChainCandidate,
 } from "../src/reconcile/chain.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, FrDocumentNumber, ObservationId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -34,8 +34,8 @@ const NOW = new Date("2026-06-01T00:00:00Z");
 function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00001"),
-    fr_observation_id: "obs-A",
-    fr_document_number: "2025-00001",
+    fr_observation_id: ObservationId.parse("obs-A"),
+    fr_document_number: FrDocumentNumber.parse("2025-00001"),
     docket_ids: ["EPA-HQ-OW-2025-0001"],
     rin: "2040-AA01",
     rins: ["2040-AA01"],
@@ -62,8 +62,8 @@ function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
 function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00002"),
-    fr_observation_id: "obs-B",
-    fr_document_number: "2025-00002",
+    fr_observation_id: ObservationId.parse("obs-B"),
+    fr_document_number: FrDocumentNumber.parse("2025-00002"),
     docket_ids: ["EPA-HQ-OW-2025-0001"],
     rin: "2040-AA01",
     rins: ["2040-AA01"],
@@ -430,7 +430,11 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 
 // 8. Explicit-reference path: rin differs/null but B.dates_text names A's fr_document_number → conflict.
 {
-  const a = original({ rin: null, rins: [], fr_document_number: "2024-30637" });
+  const a = original({
+    rin: null,
+    rins: [],
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
+  });
   const b = amendment({
     rin: "2040-ZZ99",
     rins: ["2040-ZZ99"], // non-matching rin array (forces the explicit-reference path)
@@ -451,8 +455,8 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 {
   const a1 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
-    fr_observation_id: "obs-A1",
-    fr_document_number: "2024-30637",
+    fr_observation_id: ObservationId.parse("obs-A1"),
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
     rin: null,
     rins: [],
     docket_ids: ["EPA-HQ-OW-2024-0454"],
@@ -461,8 +465,8 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   });
   const a2 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
-    fr_observation_id: "obs-A2",
-    fr_document_number: "2025-00734",
+    fr_observation_id: ObservationId.parse("obs-A2"),
+    fr_document_number: FrDocumentNumber.parse("2025-00734"),
     rin: null,
     rins: [],
     docket_ids: ["EPA-HQ-OW-2025-0099"],
@@ -471,8 +475,8 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   });
   const b = amendment({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-02910"),
-    fr_observation_id: "obs-Bmt",
-    fr_document_number: "2025-02910",
+    fr_observation_id: ObservationId.parse("obs-Bmt"),
+    fr_document_number: FrDocumentNumber.parse("2025-02910"),
     rin: null,
     rins: [],
     docket_ids: ["EPA-HQ-OW-2024-0454", "EPA-HQ-OW-2025-0099"],
@@ -507,15 +511,15 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 {
   const a1 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
-    fr_observation_id: "obs-A1",
-    fr_document_number: "2024-30637",
+    fr_observation_id: ObservationId.parse("obs-A1"),
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
     docket_ids: ["D1"],
     publication_date: "2024-12-26",
   });
   const a2 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
-    fr_observation_id: "obs-A2",
-    fr_document_number: "2025-00734",
+    fr_observation_id: ObservationId.parse("obs-A2"),
+    fr_document_number: FrDocumentNumber.parse("2025-00734"),
     docket_ids: ["D2"],
     publication_date: "2025-01-15",
   });
@@ -573,7 +577,11 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 
 // A2b. Explicit-reference path → also a confident link, NOT ambiguous.
 {
-  const a = original({ rin: null, rins: [], fr_document_number: "2024-30637" });
+  const a = original({
+    rin: null,
+    rins: [],
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
+  });
   const b = amendment({
     rin: "2040-ZZ99",
     rins: ["2040-ZZ99"],
@@ -649,8 +657,8 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 {
   const a1 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
-    fr_observation_id: "obs-A1",
-    fr_document_number: "2024-30637",
+    fr_observation_id: ObservationId.parse("obs-A1"),
+    fr_document_number: FrDocumentNumber.parse("2024-30637"),
     docket_ids: ["D1"],
     rin: "2040-RA01",
     rins: ["2040-RA01"],
@@ -658,8 +666,8 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   });
   const a2 = original({
     ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
-    fr_observation_id: "obs-A2",
-    fr_document_number: "2025-00734",
+    fr_observation_id: ObservationId.parse("obs-A2"),
+    fr_document_number: FrDocumentNumber.parse("2025-00734"),
     docket_ids: ["D2"],
     rin: "2040-RA02",
     rins: ["2040-RA02"],
