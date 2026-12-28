@@ -22,6 +22,8 @@ Both containers run the **existing** image (`apps/docketclock/Dockerfile`), so t
 - **Main deploys itself.** When CI finishes green on a push to main, the `Cloud deploy` workflow deploys that
   commit. A red or cancelled CI run deploys nothing. Migrations run on the first poll cycle after the deploy.
   A changed secret or variable reaches the Workers only on a deploy, so run the workflow by hand after one.
+- **PRs get a plan preview.** A PR that changes `infra/cloudflare`, the deploy workflow or the lockfile runs
+  `plan` against the PR merged into main. The "Cloud plan for PR #N" run's summary lists what would change.
 
 ## Settings it reads
 

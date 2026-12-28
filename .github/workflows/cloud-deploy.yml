@@ -6,6 +6,10 @@ name: Cloud deploy
 # exactly the commit CI tested. A red or cancelled CI run deploys nothing. Database migrations run on the
 # first poll cycle after a deploy, so a merged migration goes live with it.
 #
+# On a pull request that changes the Cloudflare setup (infra/cloudflare, this file, the lockfile), it runs
+# `plan` against the PR merged into main and lists what would change in the run's summary. A plan changes
+# nothing. Pull requests from forks get no plan, since this job holds the production secrets.
+#
 # You can still run it by hand from the Actions tab → "Cloud deploy" → Run workflow, and pick `plan`
 # (preview, changes nothing) or `deploy`. Do that after changing a secret or variable below, since those
 # reach the Workers only on a deploy. A commit with `[skip ci]` in its message skips CI, so it is not
@@ -20,6 +24,8 @@ name: Cloud deploy
 run-name: >-
   ${{ github.event_name == 'workflow_run'
     && format('Cloud deploy (auto) {0}', github.event.workflow_run.display_title)
+    || github.event_name == 'pull_request'
+    && format('Cloud plan for PR #{0}', github.event.pull_request.number)
     || format('Cloud deploy ({0})', inputs.action) }}
 
 on:
@@ -27,6 +33,11 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  pull_request:
+    paths:
+      - "infra/cloudflare/**"
+      - ".github/workflows/cloud-deploy.yml"
+      - "pnpm-lock.yaml"
   workflow_dispatch:
     inputs:
       action:
@@ -39,32 +50,38 @@ on:
         type: boolean
         default: false
 
-# Never run two applies against the same stack at once. Manual and automatic runs share this group, so a
-# merge while a deploy runs waits for it; if several merges queue up, only the newest still deploys.
+# Never run two applies against the same stack at once. Manual and automatic deploys share this group, so
+# a merge while a deploy runs waits for it; if several merges queue up, only the newest still deploys.
+# PR plans get a group per PR, so they never queue behind (or cancel) a deploy, and a new push replaces
+# the plan still running for the old one.
 concurrency:
-  group: cloud-deploy-prod
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('cloud-plan-{0}', github.event.pull_request.number) || 'cloud-deploy-prod' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   alchemy:
-    # Automatic runs: only a green CI run for a push to main in this repository. The event and repository
-    # checks matter because `branches: [main]` also matches a pull request from a fork's branch named main,
-    # and this job holds the production secrets.
+    # Automatic deploys: only a green CI run for a push to main in this repository. The event and
+    # repository checks matter because `branches: [main]` also matches a pull request from a fork's branch
+    # named main, and this job holds the production secrets. PR plans: only PRs from this repository.
     if: >-
       github.event_name == 'workflow_dispatch' || (
+        github.event_name == 'workflow_run' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository
+      ) || (
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository
       )
     runs-on: ubuntu-latest # has Docker, which builds the container image
     env:
       CI: "true"
-      ACTION: ${{ inputs.action || 'deploy' }}
+      ACTION: ${{ github.event_name == 'pull_request' && 'plan' || inputs.action || 'deploy' }}
       ADOPT: ${{ inputs.adopt && '--adopt' || '' }}
-      # The commit CI tested, for automatic runs; the dispatched ref otherwise.
+      # The commit CI tested, for automatic runs; the PR merged into main for plans; the dispatched ref otherwise.
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -98,10 +115,22 @@ jobs:
       - name: alchemy ${{ env.ACTION }}
         working-directory: infra/cloudflare
         run: |
+          set -o pipefail # keep alchemy's exit code through the tee
           yes_flag=""
           if [ "$ACTION" = "deploy" ]; then yes_flag="--yes"; fi
-          pnpm exec alchemy "$ACTION" --stage prod --no-input $yes_flag $ADOPT
+          pnpm exec alchemy "$ACTION" --stage prod --no-input $yes_flag $ADOPT 2>&1 | tee "$RUNNER_TEMP/alchemy.log"
       - name: summary
         if: always()
+        env:
+          TRIGGER: ${{ github.event_name == 'workflow_run' && 'automatic, after CI' || github.event_name == 'pull_request' && 'PR preview, merged into main' || 'manual' }}
+          STATUS: ${{ job.status }}
         run: |
-          echo "### Cloud ${ACTION} of \`${DEPLOY_SHA:0:7}\` (${{ github.event_name == 'workflow_run' && 'automatic, after CI' || 'manual' }}): ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Cloud ${ACTION} of \`${DEPLOY_SHA:0:7}\` (${TRIGGER}): ${STATUS}"
+            if [ "$ACTION" = "plan" ] && [ -f "$RUNNER_TEMP/alchemy.log" ]; then
+              # The plan's totals line, then every resource or binding that is not a noop.
+              echo '```text'
+              grep -E 'INFO: (Plan:|\[)' "$RUNNER_TEMP/alchemy.log" | grep -v '] noop$' | sed -E 's/^\[[0-9:.]+\] INFO: //'
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
