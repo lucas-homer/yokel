@@ -12,7 +12,8 @@
     "test": "pnpm -r test",
     "lint": "oxlint --type-aware --deny-warnings apps packages infra && prettier --check .",
     "format": "prettier --write .",
-    "lint:fix": "oxlint --type-aware --fix apps packages infra && prettier --write ."
+    "lint:fix": "oxlint --type-aware --fix apps packages infra && prettier --write .",
+    "check:file": "node .claude/hooks/check-file.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

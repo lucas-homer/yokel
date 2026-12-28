@@ -161,8 +161,12 @@ reason. These are the ideas worth copying, by rung.
    compiler, so it's an upgrade on its own.
 5. **State-machine model** (rung 10). The window lifecycle (open, extended, closed, reopened, withdrawn) and
    the cycle lock, checked against generated sequences of overlapping operations.
-6. **Agent loop guardrails** (rungs 4, 8, 9). A Claude Code `PostToolUse` hook that runs oxlint on each
-   edited file; a held-out attack set the `adversary` agent never sees; and pass^k in the gold-set audit.
+6. **Agent loop guardrails** (rungs 4, 8, 9). **Hooks done:** `.claude/settings.json` runs
+   `.claude/hooks/check-file.mjs` after every edit (prettier, then oxlint `--type-aware --type-check` on that
+   file, about 1 s; findings go back to the agent) and `.claude/hooks/check-all.mjs` before the agent stops
+   (`pnpm typecheck` and `pnpm lint`, about 13 s, so a changed signature that breaks other files is fixed
+   before the work is called done). Still to do: a held-out attack set the `adversary` agent never sees, and
+   pass^k in the gold-set audit.
 7. **Stricter type rules** (rung 2). Ratchet `!`, type assertions and `@ts-expect-error` without a reason
    to zero, add `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`, and add a
    `test/types.ts` of refused calls.
