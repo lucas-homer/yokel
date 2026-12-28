@@ -23,6 +23,7 @@ import {
   sameFingerprintSet,
   type LedgerLine,
 } from "../src/review/fingerprint.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -270,7 +271,7 @@ assert(
   "CHANGES: ocd_id",
   decisionFingerprint({
     ...obs,
-    ocd_id: "ocd-participation-window/federal/2025-99999",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-99999"),
   }) !== fp0,
 );
 assert(
@@ -334,7 +335,10 @@ for (const [name, m] of frMut)
       }),
     ) !== decisionFingerprint(fr),
   );
-const am = (h: string, w = "ocd-participation-window/federal/2026-00001") =>
+const am = (
+  h: string,
+  w = OcdId.parse("ocd-participation-window/federal/2026-00001"),
+) =>
   decisionFingerprint({
     source: "govinfo",
     payload_hash: h,
@@ -347,7 +351,10 @@ assert(
 assert(
   "AMENDMENT: and with the amendment window",
   am("a".repeat(64)) !==
-    am("a".repeat(64), "ocd-participation-window/federal/2026-00002"),
+    am(
+      "a".repeat(64),
+      OcdId.parse("ocd-participation-window/federal/2026-00002"),
+    ),
 );
 
 // ── fingerprint set comparison ──────────────────────────────────────────────────────────────────────
@@ -374,7 +381,7 @@ assert(
 );
 
 // ── ledger skip across the version boundary ─────────────────────────────────────────────────────────
-const OCD = "ocd-participation-window/federal/2025-02910";
+const OCD = OcdId.parse("ocd-participation-window/federal/2025-02910");
 const POL = "v1.2@2026-10-28";
 const h0 = [fr.payload_hash, hashRegs(base)];
 const h1 = [fr.payload_hash, hashRegs(drifted)]; // next day: Regs modifyDate drifted

@@ -29,6 +29,7 @@ import {
   reviewQueueStats,
   reviewShow,
 } from "../src/review/core.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -60,8 +61,8 @@ const regsFixture = JSON.parse(
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
 const NOW = new Date("2026-09-02T00:00:00Z");
-const OCD_CONFLICT = "ocd-participation-window/federal/2025-02910";
-const OCD_CLEAN = "ocd-participation-window/federal/2025-55555";
+const OCD_CONFLICT = OcdId.parse("ocd-participation-window/federal/2025-02910");
+const OCD_CLEAN = OcdId.parse("ocd-participation-window/federal/2025-55555");
 
 const sql = createClient();
 try {
@@ -164,7 +165,7 @@ try {
     "REFUSE: unknown ocd_id (typo can't mint a window)",
     () =>
       resolveWindow(sql, {
-        ocdId: "ocd-participation-window/federal/TYPO-9999",
+        ocdId: OcdId.parse("ocd-participation-window/federal/TYPO-9999"),
         kind: "pin_close",
         close: "2026-09-20",
         note: "n",
@@ -180,7 +181,7 @@ try {
     "REFUSE: window with no source observations (adversary S3j guard)",
     () =>
       resolveWindow(sql, {
-        ocdId: "ocd-participation-window/federal/ORPHAN-1",
+        ocdId: OcdId.parse("ocd-participation-window/federal/ORPHAN-1"),
         kind: "pin_close",
         close: "2026-09-20",
         note: "n",

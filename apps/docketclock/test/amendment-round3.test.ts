@@ -24,6 +24,7 @@ import {
   extractDatesSection,
   govinfoPlainText,
 } from "../src/sources/govinfo.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -48,7 +49,7 @@ const ORIG = {
   fr_document_number: "2026-10000",
 };
 const ev = (over: Partial<AmendmentEvidence> = {}): AmendmentEvidence => ({
-  ocd_id: "ocd-participation-window/federal/2026-40000",
+  ocd_id: OcdId.parse("ocd-participation-window/federal/2026-40000"),
   fr_document_number: "2026-40000",
   fr_observation_id: "00000000-0000-4000-8000-000000004000",
   govinfo_observation_id: null,

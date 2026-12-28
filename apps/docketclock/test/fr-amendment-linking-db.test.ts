@@ -15,6 +15,7 @@ import {
   reconcileOcdId,
   chainReconcileOnce,
 } from "../src/reconcile/persist.js";
+import { OcdId } from "@yokel/contracts";
 
 type Candidate = Parameters<typeof ingestObservation>[1];
 type Stored = Candidate & { observation_id: string };
@@ -37,7 +38,8 @@ const ROOT = join(
 const stored: Stored[] = JSON.parse(
   readFileSync(join(ROOT, "stored/observations.json"), "utf8"),
 );
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const api = (doc: string) =>
   JSON.parse(readFileSync(join(ROOT, "fr-api", `${doc}.json`), "utf8"));
 let failures = 0;

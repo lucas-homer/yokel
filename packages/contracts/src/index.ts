@@ -3,7 +3,7 @@
  * (Watershed Watch). Verticals join on stable OCD-IDs, never internal UUIDs.
  *
  * ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
- * │ FROZEN @ 0.12.0 (2026-10-27)                                                                   │
+ * │ FROZEN @ 0.12.1 (2026-12-28)                                                                   │
  * │                                                                                               │
  * │ LOCKED (builders may propose changes; the contract-keeper adjudicates — nobody else edits):   │
  * │   • Confidence / ConflictFlag / WindowType / WindowStatus enums.                              │
@@ -82,6 +82,13 @@
  * └─────────────────────────────────────────────────────────────────────────────────────────────┘
  *
  * REVISIONS
+ *   • 0.12.1 (2026-12-28) — OcdId is a BRANDED type (docs/plans/quality-ladder.md, rung 2). TYPE-ONLY:
+ *       the regex, the parse behaviour and every wire shape are unchanged, and an OcdId is still a string
+ *       at runtime. What changes is the compiler: a plain string (an FR document number, an observation
+ *       id, raw query text) no longer type-checks where an OcdId belongs. The two ways to get one are
+ *       makeOcdId (mint) and OcdId.parse / safeParse (validate text from a request, a CLI arg or a test).
+ *       Rows read back from Postgres are typed OcdId at the query, because every row was written from a
+ *       parsed value.
  *   • 0.12.0 (2026-10-27) — the amended FR close (ADR 0016; docs/plans/fr-amendment-linking.md). ONE
  *       ADDITIVE change; nothing reordered, renamed or removed; every pre-0.12.0 window and
  *       ConflictRecord parses unchanged. ConflictFlag += "fr_close_amended" (appended): a PROVENANCE /
@@ -360,7 +367,8 @@ export const OcdId = z
   .regex(
     /^ocd-participation-window\/federal\/(?:regs:[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9-]*)(?![\s\S])/,
     "ocd_id must match ocd-participation-window/federal/{frDocNum|regs:regsObjectId} (no slashes/whitespace)",
-  );
+  )
+  .brand<"OcdId">();
 export type OcdId = z.infer<typeof OcdId>;
 
 export function makeOcdId(opts: {

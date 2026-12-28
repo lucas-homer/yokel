@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import {
   deadlineDates,
   parseLongDate,
@@ -70,7 +70,8 @@ const api = (doc: string) =>
   JSON.parse(
     readFileSync(join(FIX, "fr-api", `${doc}.json`), "utf8"),
   ) as Record<string, unknown>;
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 const observationsOf = (doc: string) =>

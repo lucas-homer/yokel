@@ -29,6 +29,7 @@ import {
   DISCLAIMER,
   Observation,
   ParticipationWindow,
+  OcdId,
 } from "@yokel/contracts";
 import { z } from "zod";
 import { createClient } from "../src/db/client.js";
@@ -60,7 +61,7 @@ const regsFixture = JSON.parse(
 ) as { data: { id: string; attributes: Record<string, unknown> } };
 
 const NOW = new Date("2026-06-01T00:00:00Z");
-const ocd = (n: string) => `ocd-participation-window/federal/${n}`;
+const ocd = (n: string) => OcdId.parse(`ocd-participation-window/federal/${n}`);
 
 /** Body type for an item-envelope detail: ParticipationWindow + observations + EnvelopeMeta. */
 const WindowDetailResponse = apiItemEnvelope(
@@ -742,6 +743,18 @@ try {
       "CONFLICTS: ocd_id filter returns the matching live conflict",
       filtered.json().data.length === 1 &&
         filtered.json().data[0].ocd_id === ocd(CONF),
+    );
+    // A malformed ocd_id filter is a 400, the same rule as GET /v1/windows/*, never a silent empty page.
+    const badFilter = await app.inject({
+      method: "GET",
+      url: "/v1/conflicts?ocd_id=2026-12345",
+      headers: { "x-api-key": "test-key" },
+    });
+    assert(
+      "CONFLICTS: a malformed ocd_id filter → 400 enveloped",
+      badFilter.statusCode === 400 &&
+        badFilter.json().error?.code === "bad_request",
+      `${badFilter.statusCode} ${JSON.stringify(badFilter.json())}`,
     );
   }
 

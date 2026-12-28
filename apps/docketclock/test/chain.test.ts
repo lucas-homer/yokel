@@ -17,6 +17,7 @@ import {
   chainReconcile,
   type ChainCandidate,
 } from "../src/reconcile/chain.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -32,7 +33,7 @@ const NOW = new Date("2026-06-01T00:00:00Z");
 /** A baseline ORIGINAL window candidate (open, docket D, rin R, published Jan 1). */
 function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
-    ocd_id: "ocd-participation-window/federal/2025-00001",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00001"),
     fr_observation_id: "obs-A",
     fr_document_number: "2025-00001",
     docket_ids: ["EPA-HQ-OW-2025-0001"],
@@ -60,7 +61,7 @@ function original(over: Partial<ChainCandidate> = {}): ChainCandidate {
 /** A baseline AMENDMENT window candidate (same docket+rin, published Feb 1, is_extension). */
 function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
   return {
-    ocd_id: "ocd-participation-window/federal/2025-00002",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00002"),
     fr_observation_id: "obs-B",
     fr_document_number: "2025-00002",
     docket_ids: ["EPA-HQ-OW-2025-0001"],
@@ -449,7 +450,7 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 // carry multi_target_notice.
 {
   const a1 = original({
-    ocd_id: "ocd-participation-window/federal/2024-30637",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
     fr_observation_id: "obs-A1",
     fr_document_number: "2024-30637",
     rin: null,
@@ -459,7 +460,7 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
     status: "open",
   });
   const a2 = original({
-    ocd_id: "ocd-participation-window/federal/2025-00734",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
     fr_observation_id: "obs-A2",
     fr_document_number: "2025-00734",
     rin: null,
@@ -469,7 +470,7 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
     status: "open",
   });
   const b = amendment({
-    ocd_id: "ocd-participation-window/federal/2025-02910",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-02910"),
     fr_observation_id: "obs-Bmt",
     fr_document_number: "2025-02910",
     rin: null,
@@ -505,14 +506,14 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 // 10. Determinism: same input → identical output ordering (shuffle the input; output is stable).
 {
   const a1 = original({
-    ocd_id: "ocd-participation-window/federal/2024-30637",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
     fr_observation_id: "obs-A1",
     fr_document_number: "2024-30637",
     docket_ids: ["D1"],
     publication_date: "2024-12-26",
   });
   const a2 = original({
-    ocd_id: "ocd-participation-window/federal/2025-00734",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
     fr_observation_id: "obs-A2",
     fr_document_number: "2025-00734",
     docket_ids: ["D2"],
@@ -647,7 +648,7 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
 // A6. Determinism: shuffled input → byte-identical ambiguous output, stably sorted.
 {
   const a1 = original({
-    ocd_id: "ocd-participation-window/federal/2024-30637",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2024-30637"),
     fr_observation_id: "obs-A1",
     fr_document_number: "2024-30637",
     docket_ids: ["D1"],
@@ -656,7 +657,7 @@ function amendment(over: Partial<ChainCandidate> = {}): ChainCandidate {
     publication_date: "2024-12-26",
   });
   const a2 = original({
-    ocd_id: "ocd-participation-window/federal/2025-00734",
+    ocd_id: OcdId.parse("ocd-participation-window/federal/2025-00734"),
     fr_observation_id: "obs-A2",
     fr_document_number: "2025-00734",
     docket_ids: ["D2"],
@@ -713,7 +714,7 @@ async function runDbTests(): Promise<void> {
       action: string;
       title?: string;
       dates: string;
-    }): Promise<string> {
+    }): Promise<OcdId> {
       const raw: Record<string, unknown> = {
         document_number: opts.docNum,
         type: "Notice",
@@ -729,7 +730,9 @@ async function runDbTests(): Promise<void> {
       };
       const cand = parseFrObservation(raw);
       await ingestObservation(sql, cand);
-      const ocdId = `ocd-participation-window/federal/${opts.docNum}`;
+      const ocdId = OcdId.parse(
+        `ocd-participation-window/federal/${opts.docNum}`,
+      );
       await reconcileOcdId(sql, ocdId, NOW);
       return ocdId;
     }
@@ -765,7 +768,7 @@ async function runDbTests(): Promise<void> {
     const [persisted] = await sql<
       {
         conflict_scope: string;
-        ocd_id: string;
+        ocd_id: OcdId;
         ocd_id_b: string;
         govinfo_url_b: string | null;
       }[]

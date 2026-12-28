@@ -1,3 +1,4 @@
+import type { OcdId } from "@yokel/contracts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -14,7 +15,7 @@ function ev(
   overrides: Partial<AmendmentEvidence> = {},
 ): AmendmentEvidence {
   return {
-    ocd_id: "B",
+    ocd_id: "B" as OcdId,
     fr_document_number: "2026-20000",
     fr_observation_id: "b",
     govinfo_observation_id: "g",

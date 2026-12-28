@@ -442,15 +442,26 @@ export function buildServer(
           },
         },
       },
-      async (req) => {
+      async (req, reply) => {
         const q = req.query as z.infer<typeof ConflictListQuery>;
+        // Same rule as GET /v1/windows/*: a malformed ocd_id is a 400, never a silent empty page.
+        const ocdFilter =
+          q.ocd_id === undefined ? undefined : OcdId.safeParse(q.ocd_id);
+        if (ocdFilter && !ocdFilter.success) {
+          return reply.status(400).send({
+            error: { code: "bad_request", message: "malformed ocd_id" },
+            disclaimer: DISCLAIMER,
+            api_version: API_VERSION,
+            request_id: requestId(req),
+          });
+        }
         const {
           rows,
           total,
           limit: effLimit,
           offset: effOffset,
         } = await listConflicts(sql, {
-          ocdId: q.ocd_id,
+          ocdId: ocdFilter?.data,
           limit: q.limit,
           offset: q.offset,
         });

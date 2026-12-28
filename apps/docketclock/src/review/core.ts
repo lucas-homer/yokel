@@ -59,6 +59,7 @@ import {
   DERIVATION_SOURCES,
   isDerivationSource,
 } from "../reconcile/review-evidence.js";
+import type { OcdId } from "@yokel/contracts";
 
 /** A parked item: the window's latest verdict is an HONORED `escalate` (PR-A2, ADR 0015). */
 export interface EscalationMark {
@@ -71,7 +72,7 @@ export interface EscalationMark {
 
 /** One queue row — everything the operator needs to pick what to work next. */
 export interface QueueRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   confidence: string;
   conflict_flags: string[];
   status: string;
@@ -105,7 +106,7 @@ function markOf(h: HonoredVerdict): EscalationMark {
  */
 async function honoredFor(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<{ honored: HonoredVerdict | null; observations: Observation[] }> {
   const observations = await loadObservations(sql, ocdId);
   const amendment = await loadAmendmentInputs(sql, ocdId);
@@ -124,11 +125,11 @@ async function honoredFor(
  */
 async function escalationMarks(
   sql: Sql,
-  ocdIds: string[],
+  ocdIds: OcdId[],
 ): Promise<Map<string, EscalationMark>> {
   const marks = new Map<string, EscalationMark>();
   if (ocdIds.length === 0) return marks;
-  const candidates = await sql<{ ocd_id: string; kind: string | null }[]>`
+  const candidates = await sql<{ ocd_id: OcdId; kind: string | null }[]>`
     select distinct on (ocd_id) ocd_id, raw->>'kind' as kind
     from observations
     where source = 'human_review' and ocd_id = any(${ocdIds}::text[])
@@ -152,7 +153,7 @@ async function escalationMarks(
 export async function reviewQueue(sql: Sql): Promise<QueueRow[]> {
   const rows = await sql<
     {
-      ocd_id: string;
+      ocd_id: OcdId;
       confidence: string;
       conflict_flags: string[];
       status: string;
@@ -210,7 +211,7 @@ export async function reviewQueueStats(
   sql: Sql,
   now: Date = new Date(),
 ): Promise<QueueStats> {
-  const members = await sql<{ ocd_id: string; confidence: string }[]>`
+  const members = await sql<{ ocd_id: OcdId; confidence: string }[]>`
     select ocd_id, confidence from participation_windows
     where confidence in ('conflicting', 'stale')
   `;
@@ -323,8 +324,8 @@ export interface ShowResult {
   liveConflicts: number;
   retiredConflicts: number;
   chainLinks: {
-    ocd_id: string;
-    ocd_id_b: string;
+    ocd_id: OcdId;
+    ocd_id_b: OcdId;
     resolved_at: string | null;
   }[];
   /**
@@ -347,7 +348,7 @@ export interface ShowOptions {
 /** Everything a reviewer needs in one screen: the window, latest-per-source, verdicts, conflicts. */
 export async function reviewShow(
   sql: Sql,
-  ocdId: string,
+  ocdId: OcdId,
   opts: ShowOptions = {},
 ): Promise<ShowResult> {
   const blind = opts.blind === true;
@@ -366,7 +367,7 @@ export async function reviewShow(
       is_extension: boolean;
       is_reopening: boolean;
       is_correction: boolean;
-      ocd_id: string;
+      ocd_id: OcdId;
       fr_document_number: string | null;
       regs_document_id: string | null;
       regs_object_id: string | null;
@@ -514,7 +515,7 @@ export async function reviewShow(
   }
 
   const chainLinks = await sql<
-    { ocd_id: string; ocd_id_b: string; resolved_at: Date | null }[]
+    { ocd_id: OcdId; ocd_id_b: OcdId; resolved_at: Date | null }[]
   >`
     select ocd_id, ocd_id_b, resolved_at from conflict_records
     where conflict_scope = 'cross_window' and (ocd_id = ${ocdId} or ocd_id_b = ${ocdId})
@@ -576,7 +577,7 @@ export async function reviewShow(
 }
 
 export interface ResolveInput {
-  ocdId: string;
+  ocdId: OcdId;
   kind: HumanReviewVerdictKind;
   /** ISO calendar date (YYYY-MM-DD). Required for pin_close, forbidden otherwise (contract-enforced). */
   close?: string;
@@ -641,7 +642,7 @@ function sameHashSet(a: readonly string[], b: readonly string[]): boolean {
  */
 async function latestSourceHashes(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<{ source: string; payload_hash: string }[]> {
   const own = await sql<{ source: string; payload_hash: string }[]>`
     select distinct on (source) source, payload_hash
@@ -675,7 +676,7 @@ export async function resolveWindow(
   now: Date = new Date(),
 ): Promise<ResolveOutcome> {
   const written = await sql.begin(async (tx) => {
-    const [win] = await tx<{ ocd_id: string }[]>`
+    const [win] = await tx<{ ocd_id: OcdId }[]>`
       select ocd_id from participation_windows where ocd_id = ${input.ocdId}
     `;
     if (!win)
@@ -816,7 +817,7 @@ export type VerdictStanding =
 
 export interface LogEntry {
   observation_id: string;
-  ocd_id: string;
+  ocd_id: OcdId;
   fetched_at: string;
   verdict: HumanReviewVerdict | { unparseable: true };
   standing: VerdictStanding;
@@ -898,7 +899,7 @@ export async function reviewLog(
       throw new Error(`reviewLog: ${k} filter must not be empty`);
   // Fetch one more than asked: the only honest way to say "there were more".
   const fetched = await sql<
-    { observation_id: string; ocd_id: string; fetched_at: Date; raw: unknown }[]
+    { observation_id: string; ocd_id: OcdId; fetched_at: Date; raw: unknown }[]
   >`
     select observation_id, ocd_id, fetched_at, raw from observations
     where source = 'human_review'
@@ -962,7 +963,7 @@ export async function reviewLog(
 
 /** One window of the shadow-gate corpus: what a blinded proposal is compared against. */
 export interface CorpusItem {
-  ocd_id: string;
+  ocd_id: OcdId;
   kind: HumanReviewVerdictKind;
   /** pin_close only — the pinned date the blinded proposal must reproduce. */
   expected_close: string | null;
@@ -995,7 +996,7 @@ export interface Corpus {
    */
   not_honored: (
     | (CorpusItem & { standing: "invalidated" })
-    | { ocd_id: string; fetched_at: string; standing: "unparseable" }
+    | { ocd_id: OcdId; fetched_at: string; standing: "unparseable" }
   )[];
 }
 
@@ -1004,7 +1005,7 @@ export async function reviewCorpus(
   now: Date = new Date(),
 ): Promise<Corpus> {
   const latest = await sql<
-    { ocd_id: string; observation_id: string; fetched_at: Date; raw: unknown }[]
+    { ocd_id: OcdId; observation_id: string; fetched_at: Date; raw: unknown }[]
   >`
     select distinct on (ocd_id) ocd_id, observation_id, fetched_at, raw
     from observations

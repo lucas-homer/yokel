@@ -26,6 +26,7 @@
  */
 import { ConflictRecord, type ConflictFlag } from "@yokel/contracts";
 import { isDenied } from "../rulebox/index.js";
+import type { OcdId } from "@yokel/contracts";
 
 /**
  * RECENCY_WINDOW_MS — rule 4's "original is still relevant" threshold. An amendment to a long-DEAD docket
@@ -53,7 +54,7 @@ export const RECENCY_WINDOW_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
 
 /** One window joined with its (latest) federal_register observation — the chain pass's input row. */
 export interface ChainCandidate {
-  ocd_id: string;
+  ocd_id: OcdId;
   fr_observation_id: string;
   fr_document_number: string | null;
   docket_ids: string[];
@@ -104,8 +105,8 @@ export type LinkBasis =
 
 /** What persistChainConflicts needs to build a contract-valid cross_window ConflictRecord. */
 export interface ChainConflict {
-  ocd_id: string; // side A (the original)
-  ocd_id_b: string; // side B (the amendment)
+  ocd_id: OcdId; // side A (the original)
+  ocd_id_b: OcdId; // side B (the amendment)
   observation_a_id: string;
   observation_b_id: string;
   source_a: "federal_register";

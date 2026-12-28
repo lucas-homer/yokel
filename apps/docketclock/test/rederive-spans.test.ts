@@ -31,6 +31,7 @@ import {
   rederiveWindows,
 } from "../src/reconcile/rederive.js";
 import { statusRefresh } from "../src/reconcile/status-refresh.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -67,8 +68,8 @@ const frFixture = JSON.parse(
 ) as Record<string, unknown>;
 const T0 = new Date("2026-06-01T00:00:00Z");
 const T1 = new Date("2026-09-01T00:00:00Z");
-const OCD_A = "ocd-participation-window/federal/2025-02910";
-const MISSING = "ocd-participation-window/federal/2099-00000";
+const OCD_A = OcdId.parse("ocd-participation-window/federal/2025-02910");
+const MISSING = OcdId.parse("ocd-participation-window/federal/2099-00000");
 
 const sql = createClient();
 try {

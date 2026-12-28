@@ -27,6 +27,7 @@ import { runAmbient } from "../ambient.js";
 import type { Sql } from "../db/client.js";
 import { dbQuery, type SqlError } from "../db/effect.js";
 import { rederiveWindows } from "./rederive.js";
+import type { OcdId } from "@yokel/contracts";
 export interface StatusRefreshSummary {
   /** open windows with a passed close found this cycle (candidates re-derived). */
   scanned: number;
@@ -57,7 +58,7 @@ export const statusRefresh = (
   Effect.gen(function* () {
     const stale = yield* dbQuery(
       "SELECT stale open windows",
-      () => sql<{ ocd_id: string }[]>`
+      () => sql<{ ocd_id: OcdId }[]>`
         select ocd_id from participation_windows
         where status = 'open'
           and resolved_close_utc is not null

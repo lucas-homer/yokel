@@ -21,6 +21,7 @@ import { parseRegsObservation } from "../src/sources/regulations-gov.js";
 import { ingestObservation } from "../src/ingest/observe.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
 import { reviewShow } from "../src/review/core.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -43,7 +44,7 @@ const regsFixture = JSON.parse(
 ) as {
   data: { id: string; attributes: Record<string, unknown> };
 };
-const OCD = "ocd-participation-window/federal/2025-02910";
+const OCD = OcdId.parse("ocd-participation-window/federal/2025-02910");
 const NOW = new Date("2026-09-02T00:00:00Z");
 const regs = (attrs: Record<string, unknown>) => {
   const r = JSON.parse(JSON.stringify(regsFixture)) as typeof regsFixture;

@@ -13,11 +13,12 @@ import {
   ObservationCandidateSchema,
   type ObservationCandidate,
 } from "../sources/observation-candidate.js";
+import type { OcdId } from "@yokel/contracts";
 
 export interface IngestResult {
   inserted: boolean;
   observationId: string | null;
-  ocdId: string;
+  ocdId: OcdId;
 }
 
 /**

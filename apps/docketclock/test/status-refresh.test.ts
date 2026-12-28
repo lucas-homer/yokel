@@ -25,6 +25,7 @@ import { parseRegsObservation } from "../src/sources/regulations-gov.js";
 import { ingestObservation } from "../src/ingest/observe.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
 import { refreshStaleOpenWindows } from "../src/reconcile/status-refresh.js";
+import { OcdId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -58,7 +59,7 @@ try {
   await runMigrations(sql);
 
   // ── window A: FR-only, closes 2026-06-16 — open at T0, stale-open by T1 ─────────────────────────────
-  const OCD_A = "ocd-participation-window/federal/2025-02910";
+  const OCD_A = OcdId.parse("ocd-participation-window/federal/2025-02910");
   await ingestObservation(
     sql,
     parseFrObservation({ ...frFixture, comments_close_on: "2026-06-16" }),
@@ -71,7 +72,7 @@ try {
   );
 
   // ── window B: FR close 2026-06-16 + Regs openForComment=true (null end date) — the deliberate class ─
-  const OCD_B = "ocd-participation-window/federal/2025-88888";
+  const OCD_B = OcdId.parse("ocd-participation-window/federal/2025-88888");
   await ingestObservation(
     sql,
     parseFrObservation({
@@ -99,7 +100,7 @@ try {
   );
 
   // ── window C: FR-only, closes 2026-12-31 — open with a FUTURE close, must not be scanned ────────────
-  const OCD_C = "ocd-participation-window/federal/2025-77777";
+  const OCD_C = OcdId.parse("ocd-participation-window/federal/2025-77777");
   await ingestObservation(
     sql,
     parseFrObservation({

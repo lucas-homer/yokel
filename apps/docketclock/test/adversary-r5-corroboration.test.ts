@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import {
   resolveAmendedClose,
   type AmendmentEvidence,
@@ -34,7 +34,7 @@ const original = {
   fr_document_number: "2026-18531",
 };
 const e: AmendmentEvidence = {
-  ocd_id: "ocd-participation-window/federal/2026-19710",
+  ocd_id: OcdId.parse("ocd-participation-window/federal/2026-19710"),
   fr_document_number: "2026-19710",
   fr_observation_id: "b",
   govinfo_observation_id: "g",
@@ -58,7 +58,8 @@ const stored = JSON.parse(
   ),
 ) as Observation[];
 const own = stored.filter(
-  (o) => o.ocd_id === "ocd-participation-window/federal/2026-18531",
+  (o) =>
+    o.ocd_id === OcdId.parse("ocd-participation-window/federal/2026-18531"),
 );
 const now = new Date("2026-10-27T12:00:00Z");
 

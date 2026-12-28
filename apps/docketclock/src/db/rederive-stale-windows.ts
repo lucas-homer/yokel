@@ -28,13 +28,14 @@ import { pathToFileURL } from "node:url";
 import { createClient, type Sql } from "./client.js";
 import { RECONCILER_VERSION } from "../reconcile/reconcile.js";
 import { rederiveOcdIds } from "../reconcile/rederive.js";
+import type { OcdId } from "@yokel/contracts";
 
 export interface RederiveResult {
   scanned: number; // stale windows found (reconciler_version ≠ current)
   rederived: number; // successfully re-derived through reconcileOcdId
   versionBumped: number; // re-derivations where the operative close MOVED (audit these!)
   failed: number; // windows whose re-derivation threw (listed in `failures`)
-  failures: { ocd_id: string; error: string }[];
+  failures: { ocd_id: OcdId; error: string }[];
 }
 
 /**
@@ -45,7 +46,7 @@ export async function rederiveStaleWindows(
   sql: Sql,
   now: Date = new Date(),
 ): Promise<RederiveResult> {
-  const stale = await sql<{ ocd_id: string }[]>`
+  const stale = await sql<{ ocd_id: OcdId }[]>`
     select ocd_id from participation_windows
     where reconciler_version is distinct from ${RECONCILER_VERSION}
     order by ocd_id

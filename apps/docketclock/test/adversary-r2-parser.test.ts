@@ -1,3 +1,4 @@
+import type { OcdId } from "@yokel/contracts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ function ev(
   overrides: Partial<AmendmentEvidence> = {},
 ): AmendmentEvidence {
   return {
-    ocd_id: "B",
+    ocd_id: "B" as OcdId,
     fr_document_number: "2026-20000",
     fr_observation_id: "b",
     govinfo_observation_id: "g",
@@ -38,7 +39,7 @@ function ev(
 test("R2 restatement must not bypass conflicting FR metadata", () => {
   const first = ev("Comments must be received on or before November 2, 2026.");
   const second = ev(first.govinfo_text!, {
-    ocd_id: "C",
+    ocd_id: "C" as OcdId,
     fr_observation_id: "c",
     govinfo_observation_id: "gc",
     fr_document_number: "2026-20001",
@@ -76,7 +77,7 @@ test("R2 later unparsed comment deadline must not silently preserve earlier amen
   const first = ev("Comments must be received on or before November 2, 2026.");
   const second = ev("Comments should reach the agency by November 20, 2026.", {
     publication_date: "2026-10-20",
-    ocd_id: "C",
+    ocd_id: "C" as OcdId,
     fr_observation_id: "c",
     govinfo_observation_id: "gc",
     fr_document_number: "2026-20001",

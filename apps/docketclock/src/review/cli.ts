@@ -49,6 +49,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { OcdId } from "@yokel/contracts";
 
 /** A projection field for display: Dates as ISO, missing as `fallback`. */
 const shown = (v: unknown, fallback: string): string =>
@@ -87,6 +88,17 @@ const REVIEWERS = ["human", "agent"] as const;
 type Reviewer = (typeof REVIEWERS)[number];
 const SHA256 = /^[a-f0-9]{64}$/;
 
+/** The positional ocd_id: required, and must be a well-formed OCD-ID (the same rule the API applies). */
+function ocdIdArg(raw: string | undefined): OcdId {
+  if (!raw || raw.startsWith("--")) usage();
+  const parsed = OcdId.safeParse(raw);
+  if (!parsed.success) {
+    console.error(`review: malformed ocd_id: ${raw}`);
+    process.exit(1);
+  }
+  return parsed.data;
+}
+
 function usage(): never {
   console.error(
     [
@@ -122,9 +134,9 @@ if (
   command !== "corpus"
 )
   usage();
-let showArgs: { ocdId: string; blind: boolean } | null = null;
+let showArgs: { ocdId: OcdId; blind: boolean } | null = null;
 let resolveArgs: {
-  ocdId: string;
+  ocdId: OcdId;
   kind: Kind;
   close?: string;
   note: string;
@@ -157,8 +169,7 @@ try {
     parseArgs({ args: rest, options: {} });
   }
   if (command === "show") {
-    const ocdId = rest[0];
-    if (!ocdId || ocdId.startsWith("--")) usage();
+    const ocdId = ocdIdArg(rest[0]);
     const { values } = parseArgs({
       args: rest.slice(1),
       options: { blind: { type: "boolean" } },
@@ -166,8 +177,7 @@ try {
     showArgs = { ocdId, blind: values.blind === true };
   }
   if (command === "resolve") {
-    const ocdId = rest[0];
-    if (!ocdId || ocdId.startsWith("--")) usage();
+    const ocdId = ocdIdArg(rest[0]);
     const { values } = parseArgs({
       args: rest.slice(1),
       options: {
@@ -467,7 +477,7 @@ try {
       console.log(JSON.stringify(corpus, null, 2));
     } else {
       const line = (i: {
-        ocd_id: string;
+        ocd_id: OcdId;
         expected_close: string | null;
         operator: string;
         reviewer: string;

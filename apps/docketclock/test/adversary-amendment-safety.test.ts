@@ -12,7 +12,7 @@ const original = {
 const evidence = (
   overrides: Partial<AmendmentEvidence> = {},
 ): AmendmentEvidence => ({
-  ocd_id: "ocd-participation-window/federal/2026-20000",
+  ocd_id: OcdId.parse("ocd-participation-window/federal/2026-20000"),
   fr_document_number: "2026-20000",
   fr_observation_id: "00000000-0000-4000-8000-000000000001",
   govinfo_observation_id: "00000000-0000-4000-8000-000000000002",
@@ -115,7 +115,7 @@ test("GovInfo timeout also bounds reading a stalled response body", async () => 
 
 import { readFileSync } from "node:fs";
 import { reconcile } from "../src/reconcile/reconcile.js";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 test("a pin predating newly published amendment must be re-reviewed", () => {
   const stored: Observation[] = JSON.parse(
     readFileSync(

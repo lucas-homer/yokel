@@ -93,6 +93,7 @@ import {
   markRetryAttempt,
   deadLetteredKeys,
 } from "./dead-letter.js";
+import type { OcdId } from "@yokel/contracts";
 
 const SOURCE = "regulations_gov";
 
@@ -217,7 +218,7 @@ function resolveDeps(deps?: Partial<PollDeps>): PollDeps {
  * verification_watch row stays in this set so a confirmed post-close check can land).
  */
 interface StaleOpenWindow {
-  ocd_id: string;
+  ocd_id: OcdId;
   regs_document_id: string;
 }
 

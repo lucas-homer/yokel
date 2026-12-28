@@ -22,9 +22,10 @@ import type { Sql } from "../db/client.js";
 import { dbQuery, type SqlError } from "../db/effect.js";
 import type { ChainOriginalsRederiveResult } from "./persist.js";
 import { reconcileWindow } from "./reconcile-window.js";
+import type { OcdId } from "@yokel/contracts";
 
 export interface RederivedRow {
-  ocd_id: string;
+  ocd_id: OcdId;
   /** the freshly-derived window status; null when the re-derivation failed. */
   status: WindowStatus | null;
   /** true when the re-derivation MOVED the operative close (audit these — see persist.ts). */
@@ -36,7 +37,7 @@ export interface RederivedRow {
 /** Re-derive each ocd_id in order, one transaction per row, isolating per-row failures. Never fails. */
 export const rederiveWindows = (
   sql: Sql,
-  ocdIds: readonly string[],
+  ocdIds: readonly OcdId[],
   now: Date = new Date(),
 ): Effect.Effect<RederivedRow[]> =>
   Effect.forEach(ocdIds, (ocd_id) =>
@@ -63,7 +64,7 @@ export const rederiveWindows = (
 /** Promise form of rederiveWindows. */
 export function rederiveOcdIds(
   sql: Sql,
-  ocdIds: readonly string[],
+  ocdIds: readonly OcdId[],
   now: Date = new Date(),
 ): Promise<RederivedRow[]> {
   return runAmbient(rederiveWindows(sql, ocdIds, now));
@@ -85,7 +86,7 @@ export const amendedOriginals = (
   Effect.gen(function* () {
     const rows = yield* dbQuery(
       "SELECT chain originals",
-      () => sql<{ ocd_id: string }[]>`
+      () => sql<{ ocd_id: OcdId }[]>`
         select distinct ocd_id from conflict_records
         where conflict_scope = 'cross_window'
           and resolved_at is null

@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Observation } from "@yokel/contracts";
+import { type Observation, OcdId } from "@yokel/contracts";
 import { createClient, type SqlHandle } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -60,7 +60,8 @@ const api = (doc: string) =>
   JSON.parse(
     readFileSync(join(FIX, "fr-api", `${doc}.json`), "utf8"),
   ) as Record<string, unknown>;
-const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
+const ocd = (doc: string) =>
+  OcdId.parse(`ocd-participation-window/federal/${doc}`);
 
 /**
  * THE ORACLE — the original reconcile-v2.4 loader as first shipped (round 1 only widened its SELECT list
@@ -70,7 +71,7 @@ const ocd = (doc: string) => `ocd-participation-window/federal/${doc}`;
  */
 async function oracleLoad(
   sql: SqlHandle,
-  ocdId: string,
+  ocdId: OcdId,
 ): Promise<AmendmentOutcome> {
   const [aRow] = await sql<FrAmendmentRow[]>`
     select observation_id, ocd_id, fr_document_number,
@@ -152,7 +153,7 @@ async function compareAll(
 ): Promise<Map<string, AmendmentOutcome>> {
   const ids = (
     await sql<
-      { ocd_id: string }[]
+      { ocd_id: OcdId }[]
     >`select distinct ocd_id from observations order by ocd_id`
   ).map((r) => r.ocd_id);
   const diffs: string[] = [];
