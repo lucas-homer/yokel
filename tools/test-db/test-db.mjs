@@ -2,8 +2,8 @@
 /**
  * A throwaway Postgres 18 for the database tests, the same major version as CI and production (Neon).
  *
- * The server comes from the @embedded-postgres/<platform> npm packages, pinned in the root package.json and
- * the lockfile, so every machine that runs `pnpm install` (a Mac, a cloud agent's container) gets the same
+ * The server comes from the @embedded-postgres/<platform> npm packages, pinned in tools/test-db/package.json
+ * and the lockfile, so every machine that runs `pnpm install` (a Mac, a cloud agent's container) gets the same
  * Postgres without Docker, Homebrew or apt. CI keeps its own postgres:18 service.
  *
  *   pnpm db:test          start it (if needed) and print the DATABASE_URL to use
@@ -27,7 +27,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const DATA = join(ROOT, ".pgdata", "18");
 const PORT = 54318; // off 5432, so it never collides with a Postgres already on the machine
 const DATABASE = "docketclock_test";

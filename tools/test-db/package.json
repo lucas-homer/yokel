@@ -1,0 +1,13 @@
+{
+  "name": "@yokel/test-db",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A throwaway Postgres 18 for the database tests (pnpm db:test). Its own workspace member so the ~60 MB server binaries stay out of the docketclock image.",
+  "type": "module",
+  "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "18.7.0-beta.19",
+    "@embedded-postgres/darwin-x64": "18.7.0-beta.19",
+    "@embedded-postgres/linux-arm64": "18.7.0-beta.19",
+    "@embedded-postgres/linux-x64": "18.7.0-beta.19"
+  }
+}
