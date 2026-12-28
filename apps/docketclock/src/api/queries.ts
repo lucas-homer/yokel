@@ -15,7 +15,7 @@
  * resolved_close_utc / fetched_at / detected_at); jsonb columns (docket_id, conflict_flags, tags,
  * provenance, change_history, current_observation_ids, raw) come back already parsed by postgres.js.
  *
- * SUBJECT (0016): each window is LEFT JOINed to window_subjects — the title / abstract / agencies /
+ * SUBJECT (0020): each window is LEFT JOINed to window_subjects — the title / abstract / agencies /
  * topics / CFR parts projected in-database from the stored FR + Regs.gov payloads — and returned as a
  * `subject` block beside the contract object (null when no payload carried one). That table also backs
  * the `q` full-text filter (Postgres websearch syntax, english stemming; results ordered by rank) and the
@@ -108,7 +108,7 @@ interface WindowRow {
 }
 
 /**
- * What a window is about (0016 window_subjects). Not part of the frozen @yokel/contracts window shape:
+ * What a window is about (0020 window_subjects). Not part of the frozen @yokel/contracts window shape:
  * the API carries it beside the contract object (see server.ts WindowListItem).
  */
 export interface WindowSubject {

@@ -1,5 +1,5 @@
 /**
- * window-subjects.test.ts — the subject projection (migrations/0016) and the API search built on it.
+ * window-subjects.test.ts — the subject projection (migrations/0020) and the API search built on it.
  *
  * Proves, against a throwaway Postgres seeded through the REAL ingest + reconcile path:
  *   • ingest alone fills window_subjects (statement trigger on observation_targets), before any reconcile;

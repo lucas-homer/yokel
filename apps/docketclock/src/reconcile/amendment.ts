@@ -221,8 +221,8 @@ export function deadlineDates(text: string | null | undefined): string[] {
   const t = text.replace(/\s+/g, " ");
   const out: string[] = [];
   for (const m of t.matchAll(DEADLINE_RE)) {
-    const dateAt = m.index! + m[0].length - matchedDateLength(m);
-    if (isPastOrCitedDate(t.slice(0, dateAt), t.slice(m.index! + m[0].length)))
+    const dateAt = m.index + m[0].length - matchedDateLength(m);
+    if (isPastOrCitedDate(t.slice(0, dateAt), t.slice(m.index + m[0].length)))
       continue;
     const d = isoDate(m[1]!, m[2]!, m[3]!);
     if (d && !out.includes(d)) out.push(d);
@@ -326,8 +326,8 @@ function nonCitedDates(text: string): string[] {
   for (const m of text.matchAll(ANY_DATE_RE)) {
     if (
       isPastOrCitedDate(
-        text.slice(0, m.index!),
-        text.slice(m.index! + m[0].length),
+        text.slice(0, m.index),
+        text.slice(m.index + m[0].length),
       )
     )
       continue;
@@ -542,10 +542,10 @@ function shouldReadInstructions(
   for (const m of t.matchAll(
     /(?<=[.!?](?:''|”|")?)\s+(?=(?:\d+\.\s+)?[A-Z(“"`])/g,
   ))
-    bounds.push(m.index!);
+    bounds.push(m.index);
   bounds.push(t.length);
   return [...t.matchAll(SHOULD_READ_RE)].map((m) => {
-    const at = m.index!;
+    const at = m.index;
     let lo = 0;
     let hi = t.length;
     for (const b of bounds) {

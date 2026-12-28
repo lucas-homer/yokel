@@ -21,9 +21,9 @@
  * server 401s every data request and warns at startup (a misconfigured deploy must never serve open).
  * /healthz, /openapi.json and the swagger machinery are PUBLIC.
  *
- * SUBJECT + SEARCH (0016): window list items and the detail carry a `subject` block (title, abstract,
+ * SUBJECT + SEARCH (0020): window list items and the detail carry a `subject` block (title, abstract,
  * agencies, agency ids, topics, CFR parts) beside the frozen contract fields, and GET /v1/windows takes
- * `q` (full-text, relevance-ordered), `agency` and `topic`. See queries.ts + migrations/0016.
+ * `q` (full-text, relevance-ordered), `agency` and `topic`. See queries.ts + migrations/0020.
  *
  * DEFERRED (note, do NOT build here): webhooks/outbox, watchlist CRUD, GET /accuracy, RSS/ICS/CSV, MCP.
  */
@@ -94,7 +94,7 @@ function apiKeysFromEnv(): string[] {
 // The window DETAIL shape composes the FROZEN ParticipationWindow with its observations — built in the
 // API layer by EXTENDING the contract schema (never modifying the contract). ParticipationWindow is a
 // ZodEffects (superRefine), so reach through `.innerType()` to .extend(), then carry the field forward.
-// `subject` (0016) rides beside the contract fields the same way: an API-layer extension, not a contract
+// `subject` (0020) rides beside the contract fields the same way: an API-layer extension, not a contract
 // change. null = no stored FR / Regs.gov payload carried subject data for this window.
 const WindowSubjectSchema = z
   .object({
@@ -240,7 +240,7 @@ export function buildServer(
   // rather than one per OCD-id (unbounded cardinality). Skip the probe/metrics routes — self-scrape noise.
   const METRICS_SKIP = new Set(["/metrics", "/healthz", "/readyz"]);
   app.addHook("onResponse", async (req, reply) => {
-    const route = req.routeOptions?.url;
+    const route = req.routeOptions.url;
     if (!route || METRICS_SKIP.has(route)) return;
     observeHttp({
       method: req.method,

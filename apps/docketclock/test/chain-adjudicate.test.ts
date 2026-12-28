@@ -320,7 +320,7 @@ try {
   {
     await reset();
     // Confident pair (shared RIN) — MUST persist regardless of the adjudicator throwing.
-    const Aok = await seedWindow({
+    await seedWindow({
       docNum: "2026-32001",
       docketIds: ["EPA-HQ-OK-0001"],
       rin: "2040-OKK1",

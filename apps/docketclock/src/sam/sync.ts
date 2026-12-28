@@ -57,8 +57,12 @@ export interface SamSyncSummary {
   opportunitiesSeen: number;
   opportunitiesInserted: number;
   deadlinesChanged: number;
+  /** projection rows whose superseded-by link changed this pass (an amendment replaced a notice) */
+  supersessionsChanged: number;
   fhBackfillDone: boolean;
   opportunitiesBackfillDone: boolean;
+  /** SAM's reported totalRecords on the last opportunities page this pass (diagnostic) */
+  opportunitiesReportedTotal: number | null;
 }
 
 export interface SamSyncDeps {
@@ -223,6 +227,27 @@ export async function upsertContractDeadline(
   return changed;
 }
 
+/**
+ * Re-link the version chains these notices belong to (migration 0019 has the rules): SAM amends by
+ * posting a NEW noticeId under the same solicitation number, so a notice is only superseded by another
+ * one, and the link is our inference from solicitation number + type + posted date, never a SAM field.
+ */
+export async function relinkNotices(
+  tx: SqlHandle,
+  noticeIds: string[],
+): Promise<number> {
+  // Also the chains of rows these notices superseded: a notice whose number or sub-tier changed has
+  // left its old chain, and the predecessor still pointing at it must be relinked there.
+  const [r] = await tx<{ n: number }[]>`
+    select sam_relink_chains(array(
+      select distinct chain_key from contract_deadlines
+      where (notice_id = any (${noticeIds}) or superseded_by_notice_id = any (${noticeIds}))
+        and chain_key is not null
+    )) as n
+  `;
+  return r?.n ?? 0;
+}
+
 // ── the per-source state machine ────────────────────────────────────────────────────────────────────
 
 interface SyncState {
@@ -247,7 +272,13 @@ interface SourceSpec {
     tx: SqlHandle,
     item: unknown,
     now: Date,
-  ) => Promise<{ inserted: boolean; deadlineChanged: boolean } | null>;
+  ) => Promise<{
+    inserted: boolean;
+    deadlineChanged: boolean;
+    noticeId?: string;
+  } | null>;
+  /** after a page's items, in the same transaction; returns projection rows changed */
+  afterPage?: (tx: SqlHandle, noticeIds: string[]) => Promise<number>;
 }
 
 const asDate = (v: unknown): string | null =>
@@ -255,7 +286,9 @@ const asDate = (v: unknown): string | null =>
     ? null
     : v instanceof Date
       ? v.toISOString().slice(0, 10)
-      : String(v).slice(0, 10);
+      : typeof v === "string"
+        ? v.slice(0, 10)
+        : null;
 
 async function readState(
   sql: SqlHandle,
@@ -376,8 +409,13 @@ const OPPORTUNITIES: SourceSpec = {
     });
     // An unchanged re-fetch still refreshes last_seen_at (the projection's "still listed" signal).
     const changed = await upsertContractDeadline(tx, opp, r.observationId, now);
-    return { inserted: r.inserted, deadlineChanged: changed };
+    return {
+      inserted: r.inserted,
+      deadlineChanged: changed,
+      noticeId: opp.noticeId,
+    };
   },
+  afterPage: relinkNotices,
 };
 
 interface SourceRun {
@@ -385,8 +423,11 @@ interface SourceRun {
   seen: number;
   inserted: number;
   deadlinesChanged: number;
+  supersessionsChanged: number;
   budgetExhausted: boolean;
   backfillDone: boolean;
+  /** the total SAM reported on the last page (diagnostic only) */
+  lastTotal: number | null;
 }
 
 async function runSource(
@@ -401,8 +442,10 @@ async function runSource(
     seen: 0,
     inserted: 0,
     deadlinesChanged: 0,
+    supersessionsChanged: 0,
     budgetExhausted: false,
     backfillDone: false,
+    lastTotal: null,
   };
   // SAM dates are Eastern calendar days.
   const today = easternCalendarDate(now);
@@ -458,16 +501,24 @@ async function runSource(
     const { items, total } = pageOf(body, spec.listKey);
     const current: SyncState = state;
     const next = await sql.begin(async (tx) => {
+      const ids: string[] = [];
       for (const item of items) {
         const r = await spec.ingest(tx, item, now);
         if (!r) continue;
         run.seen++;
         if (r.inserted) run.inserted++;
         if (r.deadlineChanged) run.deadlinesChanged++;
+        if (r.noticeId) ids.push(r.noticeId);
       }
+      if (spec.afterPage && ids.length)
+        run.supersessionsChanged += await spec.afterPage(tx, ids);
       const offset = current.page_offset + items.length;
-      const done =
-        items.length < spec.pageSize || (total !== null && offset >= total);
+      // Only a SHORT page ends a window. SAM's reported total is not trusted for this: on 2026-12-15/16
+      // two opportunities backfills stopped after one full 1,000-row page because the total said so,
+      // while far more open notices exist. A full page always asks for the next one (at worst one
+      // extra request that comes back empty).
+      run.lastTotal = total;
+      const done = items.length < spec.pageSize;
       const s: SyncState = done
         ? {
             phase: "delta",
@@ -507,8 +558,10 @@ export async function samSyncOnce(
     opportunitiesSeen: 0,
     opportunitiesInserted: 0,
     deadlinesChanged: 0,
+    supersessionsChanged: 0,
     fhBackfillDone: false,
     opportunitiesBackfillDone: false,
+    opportunitiesReportedTotal: null,
   };
   if (!apiKey) return summary;
   const get = deps.get ?? samGetJson;
@@ -538,7 +591,9 @@ export async function samSyncOnce(
   summary.opportunitiesSeen = opp.seen;
   summary.opportunitiesInserted = opp.inserted;
   summary.deadlinesChanged = opp.deadlinesChanged;
+  summary.supersessionsChanged = opp.supersessionsChanged;
   summary.opportunitiesBackfillDone = opp.backfillDone;
+  summary.opportunitiesReportedTotal = opp.lastTotal;
   summary.budgetExhausted = opp.budgetExhausted;
   return summary;
 }

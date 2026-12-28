@@ -50,6 +50,10 @@ export function toSamDate(isoDate: string): string {
   return `${m}/${d}/${y}`;
 }
 
+/** A failure's cause as text: an Error's message, else the value itself. */
+const describeCause = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause);
+
 export function fhOrgsUrl(p: {
   apiKey: string;
   offset: number;
@@ -66,7 +70,7 @@ export function fhOrgsUrl(p: {
   if (p.updatedFrom) q.set("updateddatefrom", p.updatedFrom);
   if (p.updatedTo) q.set("updateddateto", p.updatedTo);
   if (p.status) q.set("status", p.status);
-  return `${FH_ORGS_URL}?${q}`;
+  return `${FH_ORGS_URL}?${q.toString()}`;
 }
 
 /**
@@ -84,18 +88,25 @@ export function opportunitiesUrl(p: {
   const q = new URLSearchParams({
     api_key: p.apiKey,
     limit: String(OPP_PAGE_SIZE),
-    offset: String(p.offset),
+    // The Opportunities API's `offset` is a PAGE INDEX (0, 1, 2…), unlike FH's record offset. Sending
+    // the record offset (1000) asked for page 1,000 and came back empty, so every backfill ended after
+    // one page (live, 2026-12-16: totalRecords 10,441, second page empty). Sync state keeps a record
+    // offset; convert here.
+    offset: String(Math.floor(p.offset / OPP_PAGE_SIZE)),
   });
   if (p.by === "posted") {
     q.set("postedFrom", toSamDate(p.from));
     q.set("postedTo", toSamDate(p.to));
   } else {
-    q.set("postedFrom", toSamDate(addDays(p.to, -364)));
-    q.set("postedTo", toSamDate(p.to));
+    // Notices still open were POSTED in the past: the posted window is the year before the deadline
+    // window opens (from), not the year before it closes. (Dec 2026 bug: anchoring on `to` made the
+    // posted window [today, today+364], so the backfill saw only notices posted that day.)
+    q.set("postedFrom", toSamDate(addDays(p.from, -364)));
+    q.set("postedTo", toSamDate(p.from));
     q.set("rdlfrom", toSamDate(p.from));
     q.set("rdlto", toSamDate(p.to));
   }
-  return `${OPPORTUNITIES_URL}?${q}`;
+  return `${OPPORTUNITIES_URL}?${q.toString()}`;
 }
 
 export function addDays(isoDate: string, days: number): string {
@@ -296,11 +307,10 @@ export function pageOf(
 
 /** A SAM request failed. `status` is set for an HTTP error; the message never contains the key. */
 export class SamRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number | null,
-  ) {
+  readonly status: number | null;
+  constructor(message: string, status: number | null) {
     super(redactKey(message));
+    this.status = status;
     this.name = "SamRequestError";
   }
 }
@@ -317,7 +327,7 @@ export function samGetJson(url: string): Promise<unknown> {
           new SamRequestError(
             e._tag === "HttpStatusError"
               ? e.message
-              : `${e._tag}: ${String((e as { cause?: unknown }).cause ?? e)}`,
+              : `${e._tag}: ${"cause" in e ? describeCause(e.cause) : e.message}`,
             e._tag === "HttpStatusError" ? e.status : null,
           ),
         ),

@@ -50,6 +50,16 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+/** A projection field for display: Dates as ISO, missing as `fallback`. */
+const shown = (v: unknown, fallback: string): string =>
+  v === null || v === undefined
+    ? fallback
+    : v instanceof Date
+      ? v.toISOString()
+      : typeof v === "string"
+        ? v
+        : JSON.stringify(v);
+
 // Load the repo-root .env before env-reading imports (the poll/run.ts discipline).
 const envPath = fileURLToPath(new URL("../../../../.env", import.meta.url));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
@@ -316,7 +326,7 @@ try {
       process.exit(1);
     }
     const w = s.window;
-    console.log(`${ocdId}`);
+    console.log(ocdId);
     if (s.blind)
       console.log(
         "  (blind: prior verdicts hidden; the window below is the machine's own derivation of the sources, not the stored projection)",
@@ -325,7 +335,7 @@ try {
       `  confidence=${String(w.confidence)} status=${String(w.status)} flags=${JSON.stringify(w.conflict_flags)}`,
     );
     console.log(
-      `  close: ${String(w.resolved_close_display ?? "(none)")} (utc: ${String(w.resolved_close_utc ?? "null")})`,
+      `  close: ${shown(w.resolved_close_display, "(none)")} (utc: ${shown(w.resolved_close_utc, "null")})`,
     );
     console.log(
       `  conflicts: ${s.liveConflicts} live / ${s.blind ? "(retired: hidden in blind mode)" : `${s.retiredConflicts} retired`}; chain links: ${s.blind ? "(hidden in blind mode)" : String(s.chainLinks.length)}`,

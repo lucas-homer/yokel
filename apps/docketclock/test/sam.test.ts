@@ -112,6 +112,29 @@ function assert(name: string, cond: boolean, detail = "") {
     "deadline query sends rdlfrom/rdlto and a posted window",
     /rdlfrom=11%2F25%2F2026/.test(url) && /postedFrom=/.test(url),
   );
+  assert(
+    "deadline query's posted window is the year BEFORE the deadline window opens (not after)",
+    /postedFrom=11%2F26%2F2025/.test(url) &&
+      /postedTo=11%2F25%2F2026/.test(url),
+    url,
+  );
+  {
+    const page = (offset: number) =>
+      new URL(
+        opportunitiesUrl({
+          apiKey: "k",
+          offset,
+          by: "posted",
+          from: "2026-12-01",
+          to: "2026-12-16",
+        }),
+      ).searchParams.get("offset");
+    assert(
+      "opportunities offset is sent as a page index (record 0 → 0, 1000 → 1, 2000 → 2)",
+      page(0) === "0" && page(1000) === "1" && page(2000) === "2",
+      `${page(0)},${page(1000)},${page(2000)}`,
+    );
+  }
   assert("redactKey strips the key", !redactKey(url).includes("SECRET"));
   const e = new SamRequestError(`GET ${url} -> 403 Forbidden`, 403);
   assert(
@@ -175,7 +198,12 @@ function assert(name: string, cond: boolean, detail = "") {
 const sql = createClient();
 
 /** A fake SAM: N orgs and a set of notices, served by offset; counts calls; can be told to 429. */
-function fakeSam(opts: { orgs: number; notices: Record<string, unknown>[] }) {
+function fakeSam(opts: {
+  orgs: number;
+  notices: Record<string, unknown>[];
+  /** report this as the FH total instead of the real count (SAM's total proved untrustworthy) */
+  reportedOrgTotal?: number;
+}) {
   const state = {
     calls: 0,
     throttle: false,
@@ -218,13 +246,17 @@ function fakeSam(opts: { orgs: number; notices: Record<string, unknown>[] }) {
             ? []
             : orgs;
       return {
-        totalrecords: list.length,
+        totalrecords: opts.reportedOrgTotal ?? list.length,
         orglist: list.slice(offset, offset + limit),
       };
     }
+    // Opportunities: offset is a PAGE index (live API behaviour), not a record offset.
     return {
       totalRecords: state.notices.length,
-      opportunitiesData: state.notices.slice(offset, offset + limit),
+      opportunitiesData: state.notices.slice(
+        offset * limit,
+        offset * limit + limit,
+      ),
     };
   };
   return { get, state };
@@ -438,6 +470,24 @@ try {
     assert(
       "the exhausted day refuses more requests",
       !(await takeRequest(sql, new Date("2026-11-29T20:00:00Z"))),
+    );
+  }
+
+  // A full page always asks for the next one, even when SAM's total says we're done (Dec 2026: the
+  // opportunities backfill stopped after one full page twice because of an under-reported total).
+  {
+    await sql`delete from sam_sync_state`;
+    await sql`delete from federal_orgs`;
+    const liar = fakeSam({ orgs: 150, notices: [], reportedOrgTotal: 100 });
+    const s = await samSyncOnce(sql, new Date("2026-12-20T12:00:00Z"), {
+      apiKey: "k",
+      get: liar.get,
+    });
+    const orgs = await count("select count(*) n from federal_orgs");
+    assert(
+      "under-reported total: paging continues past a full page until a short one (150 orgs, total said 100)",
+      orgs === 150 && s.fhBackfillDone,
+      `orgs=${orgs} ${JSON.stringify(s)}`,
     );
   }
 

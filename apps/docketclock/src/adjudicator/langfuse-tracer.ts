@@ -68,11 +68,11 @@ export class LangfuseTracer implements LlmTracer {
     this.release = opts.release;
     this.client =
       opts.client ??
-      (new Langfuse({
+      new Langfuse({
         publicKey: opts.publicKey,
         secretKey: opts.secretKey,
         baseUrl: opts.host,
-      }) as unknown as LangfuseClientLike);
+      });
   }
 
   startCycle(ctx: CycleContext): void {

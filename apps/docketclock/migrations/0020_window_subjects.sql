@@ -1,4 +1,4 @@
--- 0016_window_subjects.sql — what each comment window is ABOUT: title, abstract, agencies, topics and CFR
+-- 0020_window_subjects.sql — what each comment window is ABOUT: title, abstract, agencies, topics and CFR
 -- parts, plus a full-text search vector, projected out of the raw payloads we already store.
 --
 -- Why: the observation log keeps every FR / Regs.gov payload whole (observations.raw), and those payloads

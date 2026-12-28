@@ -18,7 +18,7 @@ const ambient = new AsyncLocalStorage<Context.Context<never>>();
 
 /** Run Promise code so that `runAmbient` calls inside it inherit this Effect's span and tracer. */
 export const withAmbient = <A>(run: () => Promise<A>) =>
-  Effect.flatMap(Effect.context<never>(), (ctx) =>
+  Effect.flatMap(Effect.context(), (ctx) =>
     Effect.tryPromise({
       try: () => ambient.run(ctx, run),
       catch: (cause) => cause,

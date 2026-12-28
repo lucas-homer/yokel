@@ -6,7 +6,7 @@ import type { Observation } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { reconcileOcdId } from "../src/reconcile/persist.js";
-import { resolveWindow, reviewQueue, reviewShow } from "../src/review/core.js";
+import { resolveWindow, reviewShow } from "../src/review/core.js";
 import { govinfoSweepOnce } from "../src/sources/govinfo.js";
 
 let failures = 0;

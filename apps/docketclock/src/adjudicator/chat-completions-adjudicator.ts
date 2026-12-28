@@ -70,7 +70,7 @@ const JSON_INSTRUCTION =
 interface ChatCompletionResponse {
   choices?: Array<{
     message?: {
-      content?: string | Array<{ type?: string; text?: string }> | null;
+      content?: string | Array<{ type?: string; text?: string } | null> | null;
       refusal?: string | null;
     };
     finish_reason?: string;
@@ -86,7 +86,11 @@ type ResponseFormatMode = "schema" | "json" | "none";
 
 /** Pull the text out of a choice; some providers return content as an array of parts. */
 function contentText(
-  content: string | Array<{ type?: string; text?: string }> | null | undefined,
+  content:
+    | string
+    | Array<{ type?: string; text?: string } | null>
+    | null
+    | undefined,
 ): string | undefined {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -168,13 +172,13 @@ export class ChatCompletionsAdjudicator implements Adjudicator {
   private readonly transport?: FetchLike;
 
   constructor(opts: ChatCompletionsAdjudicatorOpts) {
-    const apiKey = opts.apiKey?.trim() ?? "";
+    const apiKey = opts.apiKey.trim();
     if (!apiKey)
       throw new Error("ChatCompletionsAdjudicator requires a non-empty apiKey");
-    const model = opts.model?.trim() ?? "";
+    const model = opts.model.trim();
     if (!model)
       throw new Error("ChatCompletionsAdjudicator requires a non-empty model");
-    const baseUrl = opts.baseUrl?.trim().replace(/\/+$/, "") ?? "";
+    const baseUrl = opts.baseUrl.trim().replace(/\/+$/, "");
     if (!baseUrl)
       throw new Error(
         "ChatCompletionsAdjudicator requires a non-empty baseUrl",

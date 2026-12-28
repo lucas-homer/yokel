@@ -71,7 +71,7 @@ export function scoreEval(results: EvalResult[]): ScoreSummary {
   const confusion: Record<string, Record<string, number>> = {};
   for (const g of CLASSES) {
     confusion[g] = {};
-    for (const p of CLASSES) confusion[g]![p] = 0;
+    for (const p of CLASSES) confusion[g][p] = 0;
   }
 
   for (const r of results) {

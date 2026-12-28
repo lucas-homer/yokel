@@ -93,11 +93,9 @@ export interface FrFields {
 export function frDocNumberFromUrl(v: unknown): string | null {
   const s = asStr(v)?.trim();
   if (!s) return null;
-  const seg = s
-    .split(/[?#]/)[0]!
+  const seg = (s.split(/[?#]/)[0] ?? "")
     .split("/")
-    .filter((p) => p.length > 0)
-    .at(-1);
+    .findLast((p) => p.length > 0);
   if (!seg) return null;
   const num = seg.replace(/\.json$/i, "");
   return num.length > 0 ? num : null;
