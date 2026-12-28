@@ -45,15 +45,17 @@ const FIXTURE_DIR = fileURLToPath(
   new URL("../eval/accuracy-misses/", import.meta.url),
 );
 
-const ocdId = process.argv
+const ocdIdArg = process.argv
   .slice(2)
   .find((a) => a.startsWith("ocd-participation-window/"));
-if (!ocdId) {
+if (!ocdIdArg) {
   console.error(
     "usage: pnpm --filter @yokel/docketclock export:accuracy-miss -- <ocd-participation-window/...> [--version N] [--force]",
   );
   process.exit(1);
 }
+// Re-bound so the narrowing survives into the hoisted main() below.
+const ocdId: string = ocdIdArg;
 // A reopened-and-reclosed window carries MULTIPLE watch versions, each a distinct claim
 // (adversary RB-2): silently exporting the latest could snapshot a different claim than the miss
 // the operator meant to pin — so when several exist the version must be chosen explicitly.
@@ -93,11 +95,11 @@ async function main(): Promise<void> {
       where ocd_id = ${ocdId}
       order by window_version desc
     `;
-    if (watches.length === 0)
+    let watch = watches[0];
+    if (watch === undefined)
       throw new Error(
         `no verification_watch row for ${ocdId} — the window has no snapshotted close to judge`,
       );
-    let watch = watches[0];
     if (requestedVersion !== null) {
       const found = watches.find((w) => w.window_version === requestedVersion);
       if (!found)
@@ -133,8 +135,8 @@ async function main(): Promise<void> {
       left join regs_poll_watch pw on pw.regs_document_id = w.regs_document_id
       where w.ocd_id = ${ocdId}
     `;
-    if (windows.length === 0) throw new Error(`no window row for ${ocdId}`);
     const win = windows[0];
+    if (win === undefined) throw new Error(`no window row for ${ocdId}`);
 
     // Identical shape + linkage paths as evaluateWatch (src/verify/run.ts).
     const postClose = await sql<

@@ -482,7 +482,7 @@ if (!process.env.DATABASE_URL) {
       assert(
         "REGRESSION: consult returns the REAL adjudicator's affirm (cache MISS, not the stale uncertain)",
         reg.cached === false && reg.verdict.classification === "affirm",
-        `${JSON.stringify(reg)}`,
+        JSON.stringify(reg),
       );
       // Build a stand-in for the null adjudicator to peek under its id (uses NULL_ADJUDICATOR_ID).
       const nullStand: Adjudicator = {

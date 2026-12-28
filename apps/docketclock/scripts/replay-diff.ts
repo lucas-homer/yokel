@@ -35,8 +35,11 @@ const fields = [
   "current_observation_ids",
 ];
 // Flags and evidence IDs are sets; avoid treating array reorderings as semantic changes.
+// Array#sort's default order (UTF-16 code units of String(v)), spelled out.
+const byStringValue = (a: unknown, b: unknown) =>
+  String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
 const canonical = (value: unknown) =>
-  JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
+  JSON.stringify(Array.isArray(value) ? [...value].sort(byStringValue) : value);
 const pretty = (value: unknown) =>
   JSON.stringify(value ?? null)
     .replaceAll("|", "\\|")
@@ -97,7 +100,7 @@ const cross = (snapshot: Snapshot) => {
   for (const row of snapshot.conflicts.filter(
     (row) => row.conflict_scope === "cross_window",
   )) {
-    const key = `${row.ocd_id} → ${row.ocd_id_b}`;
+    const key = `${row.ocd_id} → ${String(row.ocd_id_b)}`;
     grouped.set(key, [
       ...(grouped.get(key) ?? []),
       JSON.parse(canonical(row.conflict_flags)),
@@ -160,8 +163,8 @@ for (const doc of focus) {
     `| ${doc} | ${transition("confidence")} | ${transition("status")} | ${transition("resolved_close_utc")} | ${transition("conflict_flags")} | ${!a || !b ? "missing window" : changed.find((c) => c.id === id)?.changes.join(", ") || "unchanged"} |`,
   );
 }
-await mkdir(dirname(values.out!), { recursive: true });
-await writeFile(values.out!, lines.join("\n") + "\n");
+await mkdir(dirname(values.out), { recursive: true });
+await writeFile(values.out, lines.join("\n") + "\n");
 console.log(
   JSON.stringify(
     {

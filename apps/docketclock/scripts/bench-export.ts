@@ -85,8 +85,8 @@ function refsOf(w: WindowRow): Item["refs"] {
 /** DocketClock's own answer, in the Answer shape, from a window projection (stored or blind). */
 function dcAnswer(w: Record<string, unknown> | null): Answer | null {
   if (!w) return null;
-  const status = String(w.status ?? "");
-  const conf = String(w.confidence ?? "");
+  const status = typeof w.status === "string" ? w.status : "";
+  const conf = typeof w.confidence === "string" ? w.confidence : "";
   const close = w.resolved_close_utc
     ? easternDate(w.resolved_close_utc as string | Date)
     : null;

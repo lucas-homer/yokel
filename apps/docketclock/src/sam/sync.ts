@@ -245,7 +245,7 @@ export async function relinkNotices(
         and chain_key is not null
     )) as n
   `;
-  return Number(r?.n ?? 0);
+  return r?.n ?? 0;
 }
 
 // ── the per-source state machine ────────────────────────────────────────────────────────────────────
@@ -286,7 +286,9 @@ const asDate = (v: unknown): string | null =>
     ? null
     : v instanceof Date
       ? v.toISOString().slice(0, 10)
-      : String(v).slice(0, 10);
+      : typeof v === "string"
+        ? v.slice(0, 10)
+        : null;
 
 async function readState(
   sql: SqlHandle,

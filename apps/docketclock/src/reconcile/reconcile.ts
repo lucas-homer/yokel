@@ -52,7 +52,6 @@ import {
   type ConflictFlag,
   type Confidence,
   type Observation,
-  type OcdId,
   type WindowStatus,
 } from "@yokel/contracts";
 import {
@@ -270,7 +269,7 @@ export function selectHonoredVerdict(
     baseline !== null &&
     v.data.reviewed_payload_hashes.includes(baseline.payload_hash);
   const stillReviewed = newerSources.every(
-    (o) => baselineReviewed && sameReviewedRegsEvidence(baseline!, o),
+    (o) => baselineReviewed && sameReviewedRegsEvidence(baseline, o),
   );
   if (stillReviewed) return { verdict: v.data, observation: human };
   if (
@@ -282,7 +281,7 @@ export function selectHonoredVerdict(
     // artifact matters here (commentEndDate 2026-10-07T03:59:59Z is Eastern 10-06, so a pin of
     // 10-07 is NOT equal). A null/rolled-over commentEndDate predicts nothing -> no exception.
     const baselineClose = regsCloseToUtc(
-      extractRegs(baseline!.raw).commentEndDate,
+      extractRegs(baseline.raw).commentEndDate,
     );
     const portalEastern = baselineClose
       ? easternCalendarDate(new Date(baselineClose))
@@ -291,7 +290,7 @@ export function selectHonoredVerdict(
       portalEastern !== null &&
       portalEastern === v.data.pinned_close_date &&
       portalCloseEchoPreservesPin(
-        baseline!,
+        baseline,
         newerSources,
         frCloseDateToUtcInstant(v.data.pinned_close_date),
       )
@@ -418,9 +417,7 @@ export function reconcile(
     resolvedCloseUtc = regsCloseUtcInstant ?? frResolvedUtc;
     resolvedCloseDisplay = regsCloseUtcInstant
       ? regsDisplay(regsEastern!)
-      : frHasDate
-        ? frDisplay(frEastern!)
-        : null;
+      : frDisplay(frEastern);
   } else if (regsWithdrawn) {
     // ── WITHDRAWN — Regs-only / internally-contradictory withdrawal (NOT a cross-source conflict) ────
     // Regs says withdrawn but the OTHER source does not read open (no FR open signal) — including the
@@ -449,7 +446,7 @@ export function reconcile(
     confidence = "conflicting";
     conflictFlags = ["fr_regs_date_mismatch"];
     resolvedCloseUtc = regsCloseUtcInstant;
-    resolvedCloseDisplay = regsDisplay(regsEastern!);
+    resolvedCloseDisplay = regsDisplay(regsEastern);
   } else if (frHasDate && regsHasDate && frEastern === regsEastern) {
     // ── HIGH — both sources agree on the SAME America/New_York calendar date ─────────────────────────
     // Eastern-date agreement = HIGH (product-ratified). When the close ALSO differs in its UTC calendar
@@ -465,12 +462,12 @@ export function reconcile(
       confidence = "medium";
       conflictFlags = tzArtifact ? ["tz_normalization_only"] : [];
       resolvedCloseUtc = regsCloseUtcInstant;
-      resolvedCloseDisplay = regsDisplay(regsEastern!);
+      resolvedCloseDisplay = regsDisplay(regsEastern);
     } else {
       confidence = "high";
       conflictFlags = tzArtifact ? ["tz_normalization_only"] : [];
       resolvedCloseUtc = regsCloseUtcInstant;
-      resolvedCloseDisplay = regsDisplay(regsEastern!);
+      resolvedCloseDisplay = regsDisplay(regsEastern);
     }
   } else if (regsHasDate && !frHasDate) {
     // ── MEDIUM — single source (Regs only) ──────────────────────────────────────────────────────────
@@ -480,7 +477,7 @@ export function reconcile(
     if (regsFields?.allowLateComments === true)
       conflictFlags = ["late_comment_ambiguous"];
     resolvedCloseUtc = regsCloseUtcInstant;
-    resolvedCloseDisplay = regsDisplay(regsEastern!);
+    resolvedCloseDisplay = regsDisplay(regsEastern);
   } else if (
     regsFields?.commentEndDate == null &&
     regsFields?.openForComment === true
@@ -508,7 +505,7 @@ export function reconcile(
     // an FR-only date-only value with no cross-source / timezone resolution from the authority source
     // => LOW (docketclock.md LOW row).
     resolvedCloseUtc = frResolvedUtc;
-    resolvedCloseDisplay = frDisplay(frEastern!);
+    resolvedCloseDisplay = frDisplay(frEastern);
     if (regs !== null) {
       confidence = "medium";
       if (regsFields?.allowLateComments === true)
@@ -637,6 +634,8 @@ export function reconcile(
           confidence = resolvedCloseUtc !== null ? "low" : "unknown";
         break;
       }
+      case "escalate":
+        break; // unreachable: the enclosing `if` skips an honored escalation
     }
   }
 
@@ -648,7 +647,7 @@ export function reconcile(
   };
 
   const window: ParticipationWindow = {
-    ocd_id: ocdId as OcdId,
+    ocd_id: ocdId,
     fr_document_number: frDocNum,
     regs_document_id: regsDocumentId,
     regs_object_id: regsObjectId,
@@ -676,7 +675,7 @@ export function reconcile(
   // ALWAYS fires when isConflicting — suppression is never silence.
   if (isConflicting && fr && regs) {
     conflict = {
-      ocd_id: ocdId as OcdId,
+      ocd_id: ocdId,
       observation_a_id: fr.observation_id,
       observation_b_id: regs.observation_id,
       source_a: fr.source,

@@ -97,7 +97,7 @@ const NAMED_ENTITIES: Record<string, string> = {
  * is the ONE deliberate deviation from "raw is the verbatim upstream body" (Postgres cannot hold it).
  */
 export function stripNul(s: string): string {
-  return s.includes("\u0000") ? s.replace(/\u0000/g, "") : s;
+  return s.includes("\u0000") ? s.replaceAll("\u0000", "") : s;
 }
 
 /**
