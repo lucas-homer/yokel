@@ -61,6 +61,11 @@ Full designs: `docs/architecture/docketclock.md` and `docs/architecture/watershe
 - **Checks over prose.** `pnpm typecheck` and `pnpm lint` (type-aware oxlint + prettier) gate CI. When a
   mistake could be caught by a check, add the check rather than a rule here. Which check catches which
   kind of defect, and what's next: `docs/plans/quality-ladder.md`.
+- **Checks while you work.** Claude Code runs `.claude/settings.json` hooks: after every edit, the edited
+  file is formatted, then linted with type-aware rules and type-checked (about 1 s), and the findings come
+  back to the agent; before it stops, `pnpm typecheck` and `pnpm lint` run on the whole repo. Other agents
+  and harnesses: run `pnpm check:file <path>` after each edit, and both whole-repo checks before calling
+  work done. Fix findings; don't disable rules or add suppressions to get past them.
 - ADRs use the lightweight format in `docs/decisions/0001-record-architecture-decisions.md`.
 
 ## Naming
