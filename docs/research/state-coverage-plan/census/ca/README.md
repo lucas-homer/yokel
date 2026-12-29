@@ -94,8 +94,6 @@ once or twice, and once "Pacific Standard Time (PST)".
 
 ## Known gaps in v0
 
-- 15 proposed actions have `hearing.status: "unverified"`: no scheduled hearing was found, but the
-  "not scheduled, on request" wording was not confirmed.
 - Labels came from native text (`pdftotext`) read by an agent, with page checks. The same text
   layer is one of the extraction arms, so a human check against the PDF pages matters most for
   the flagged records.
