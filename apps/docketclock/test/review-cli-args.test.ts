@@ -13,7 +13,6 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TSX = join(APP, "node_modules", ".bin", "tsx");
 
 let failures = 0;
 const out: string[] = [];
@@ -30,11 +29,17 @@ async function cli(
   const env = { ...process.env };
   delete env.DATABASE_URL;
   try {
-    const r = await run(TSX, ["src/review/cli.ts", ...args], {
-      cwd: APP,
-      env,
-      timeout: 60_000,
-    });
+    // node itself + the tsx loader, not node_modules/.bin/tsx: the .bin shim resolves relative paths that break
+    // when node_modules is a symlink (as in a StrykerJS sandbox).
+    const r = await run(
+      process.execPath,
+      ["--import", "tsx", "src/review/cli.ts", ...args],
+      {
+        cwd: APP,
+        env,
+        timeout: 60_000,
+      },
+    );
     return { code: 0, stderr: r.stderr, stdout: r.stdout };
   } catch (e) {
     const err = e as { code?: number; stderr?: string; stdout?: string };
