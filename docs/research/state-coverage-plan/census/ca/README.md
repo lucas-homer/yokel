@@ -51,6 +51,13 @@ once or twice, and once "Pacific Standard Time (PST)".
   January 2027 (49-Z, Energy Commission); "Thursday, December 14, 2026", a Monday (44-Z, CARB). A
   correct extractor either fixes them with a flag or returns `conflicting`. Copying the printed
   value is a wrong end date.
+- **How gold resolves a printed conflict:** count from the register publication date. Government
+  Code 11346.4(a) requires notice at least 45 days before the comment close, and most agencies set
+  exactly 45. For CARB (published October 30), the 14th is exactly day 45; Thursday the 10th would
+  be day 41, below the floor; Thursday the 17th would be day 48, legal but unusual. A Draft EIA
+  review in the same notice also ends December 14. So gold keeps the date and flags the weekday.
+  The floor is evidence, not proof (the SAB close below is short of it), so where the count and the
+  text still disagree, gold is `conflicting`.
 - **Lifecycle notices:** a correction of a close from December 11, 2027 to December 11, 2026
   (39-Z); an extension from November 2 to November 5 that also adds a hearing (44-Z, DPR); partial
   and full decisions not to proceed.
