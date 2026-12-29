@@ -24,6 +24,7 @@ Runs are kept under `docs/research/state-coverage-plan/census/ca/runs/`.
 | ------------------ | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
 | regex v1           | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
 | regex v2           | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 69/83          | 14/31         |
+| regex v3           | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 70/83          | 15/31         |
 | Haiku 5.5 on text  | 82 (98%) | 1       | 1 (1%)   | 6    | 81/82      | 76/83          | 24/31         |
 | Sonnet 5.6 on text | 83 (99%) | 0       | 1 (1%)   | 5    | 82/83      | 81/83          | 27/31         |
 
@@ -51,11 +52,22 @@ One run per model over 99 segments, no failures. CLI-reported cost: Haiku $0.17,
   agency's own notice says November 9. Sonnet noted that October 19 is only 24 days out but still
   returned it. Both models corrected the CTC year typo (49-Z 1604).
 - Three scheduled hearings missed by both models (40-Z 1310, 44-Z 1434, 47-Z 1595) are not
-  extraction errors: the hearing paragraph was in the neighbouring segment. When two notices share
-  a page, each is set in its own pair of columns, and reading whole columns puts part of one
-  notice into the other. This is a known fault in `segment.py`, and it limits every arm.
+  extraction errors: `segment.py` had put the hearing paragraph in the neighbouring notice. See
+  "Column fix" below. The model rows were scored on those faulty segments and have not been re-run.
 - Haiku also returned no hearing for the three FPPC notices worded "on or after November 19".
 - The prompt was written after the dev labels were known, so these are development scores too.
 
 The scorer treats "before 12:00" as 12:00 and 24:00 as "end of day" for every arm. That was changed
 after the model run, when both models lost points only for spelling the same time differently.
+
+### Column fix (regex v3)
+
+The gap between the two columns sits further right on odd pages than on even ones. `segment.py` cut
+every page at one fixed position, which sliced through words on most even pages, so about 300 of
+417 pages fell back to pdftotext's own reading order. That order can put the right column first,
+which moves text across a notice boundary. It now tries both positions and keeps the better one; 8
+pages, contents pages and full-width tables, still stay whole. All three hearing paragraphs above
+now land in the right notice.
+
+Close dates did not move, and regex gained one hearing status and one hearing date. The new
+segments are `runs/segments-dev-v2.jsonl.gz`; the model rows used `runs/segments-dev.jsonl.gz`.

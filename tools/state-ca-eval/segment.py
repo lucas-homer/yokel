@@ -29,23 +29,30 @@ def _pdftotext(pdf, *args):
     return [norm(p) for p in out.split("\f")]
 
 
+GUTTERS = (294, 318)  # the text block shifts between even and odd pages
+
+
 def raw_pages(pdf):
     """Page texts in reading order. The body is two columns and pdftotext's default order
-    sometimes puts a notice's text ahead of its own heading, so each column is read separately.
-    Pages where that would cut words in half (contents pages, full-width tables) stay whole."""
-    crops = ((), ("-x", "0", "-y", "0", "-W", "306", "-H", "792"),
-             ("-x", "306", "-y", "0", "-W", "306", "-H", "792"))
-    with ThreadPoolExecutor(3) as ex:
-        whole, left, right = ex.map(lambda a: _pdftotext(pdf, *a), crops)
+    sometimes puts a notice's text ahead of its own heading, so each column is read separately,
+    cut at whichever gutter splits fewer words. Pages where both cuts would split many words
+    (contents pages, full-width tables) stay whole."""
+    crops = [()]
+    for g in GUTTERS:
+        crops += [("-x", "0", "-y", "0", "-W", str(g), "-H", "792"),
+                  ("-x", str(g), "-y", "0", "-W", str(612 - g), "-H", "792")]
+    with ThreadPoolExecutor(len(crops)) as ex:
+        whole, *halves = ex.map(lambda a: _pdftotext(pdf, *a), crops)
     out = []
     for i, w in enumerate(whole):
-        if i >= len(left) or i >= len(right):
-            out.append(w)
-            continue
         words = set(w.split())
-        halves = (left[i] + " " + right[i]).split()
-        cut = sum(1 for t in halves if t not in words)
-        out.append(w if i < 2 or cut > 12 else left[i] + "\n" + right[i])
+        options = []
+        for left, right in zip(halves[::2], halves[1::2]):
+            if i < len(left) and i < len(right):
+                cut = sum(1 for t in (left[i] + " " + right[i]).split() if t not in words)
+                options.append((cut, left[i] + "\n" + right[i]))
+        cut, text = min(options, default=(99, w))
+        out.append(w if i < 2 or cut > 12 else text)
     return out
 
 
