@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 9 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02, Z2026-1002-05, Z2026-1201-05, Z2026-1103-10).
+confirmed. Adjudicated so far: 10 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02, Z2026-1002-05, Z2026-1201-05, Z2026-1103-10, Z2026-0929-02).
 
 ## Files
 
@@ -49,6 +49,8 @@ The cross-check found every "Notice File Number" printed in the 12 issues in the
   headline is the costliest error. A later hearing channel is marked `later_than_headline`.
   Extractors are scored on the headline; capturing the extra channels earns credit, missing them
   costs less than a wrong headline.
+- A hearing-request deadline uses the printed date even when it is a day later than the statutory
+  15 days before close (agencies sometimes roll a weekend date forward, sometimes not).
 - Hearing sessions may carry `time_status: tentative`, a `time_window`, and `confirm_by` (the
   later source and date that fixes the time).
 - `hearing.status`: `scheduled` (with `sessions`), `on_request` (with the request rule or explicit
