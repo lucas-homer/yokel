@@ -20,13 +20,15 @@ Runs are kept under `docs/research/state-coverage-plan/census/ca/runs/`.
 
 ## Results on the dev set (84 scored records)
 
-| Arm                | Correct  | Abstain | Wrong    | Cost | Close time | Hearing status | Hearing dates |
-| ------------------ | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
-| regex v1           | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
-| regex v2           | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 69/83          | 14/31         |
-| regex v3           | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 70/83          | 15/31         |
-| Haiku 5.5 on text  | 82 (98%) | 1       | 1 (1%)   | 6    | 81/82      | 76/83          | 24/31         |
-| Sonnet 5.6 on text | 83 (99%) | 0       | 1 (1%)   | 5    | 82/83      | 81/83          | 27/31         |
+| Arm                     | Correct  | Abstain | Wrong    | Cost | Close time | Hearing status | Hearing dates |
+| ----------------------- | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
+| regex v1                | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
+| regex v2                | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 69/83          | 14/31         |
+| regex v3                | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 70/83          | 15/31         |
+| Haiku 5.5 on text       | 82 (98%) | 1       | 1 (1%)   | 6    | 81/82      | 76/83          | 24/31         |
+| Sonnet 5.6 on text      | 83 (99%) | 0       | 1 (1%)   | 5    | 82/83      | 81/83          | 27/31         |
+| Haiku 5.5, v2 segments  | 83 (99%) | 0       | 1 (1%)   | 5    | 82/83      | 82/83          | 28/31         |
+| Sonnet 5.6, v2 segments | 83 (99%) | 0       | 1 (1%)   | 5    | 83/83      | 83/83          | 31/31         |
 
 v2 is v1 with segmentation moved to the shared step and fixed (columns, wrapped headings, page
 headers), and with cue-then-date matching in place of "latest date in the sentence". That old rule
@@ -53,7 +55,8 @@ One run per model over 99 segments, no failures. CLI-reported cost: Haiku $0.17,
   returned it. Both models corrected the CTC year typo (49-Z 1604).
 - Three scheduled hearings missed by both models (40-Z 1310, 44-Z 1434, 47-Z 1595) are not
   extraction errors: `segment.py` had put the hearing paragraph in the neighbouring notice. See
-  "Column fix" below. The model rows were scored on those faulty segments and have not been re-run.
+  "Column fix" below. This section describes the first run, on those faulty
+  segments; the "v2 segments" rows are the re-run.
 - Haiku also returned no hearing for the three FPPC notices worded "on or after November 19".
 - The prompt was written after the dev labels were known, so these are development scores too.
 
@@ -70,7 +73,20 @@ pages, contents pages and full-width tables, still stay whole. All three hearing
 now land in the right notice.
 
 Close dates did not move, and regex gained one hearing status and one hearing date. The new
-segments are `runs/segments-dev-v2.jsonl.gz`; the model rows used `runs/segments-dev.jsonl.gz`.
+segments are `runs/segments-dev-v2.jsonl.gz`; the first model run used `runs/segments-dev.jsonl.gz`.
+
+### Model re-run on the fixed segments (2026-12-29)
+
+Same prompt, one run per model, 99 of 99 answered. CLI-reported cost: Haiku $0.17, Sonnet $3.22.
+
+- Sonnet matches gold on every scored field except the SAB close (39-Z 1274). Haiku misses the same
+  close.
+- Both now say in `date_problem` that SAB's October 19 is too early, and both still return it. The
+  verify step in ADR 0020 is meant for exactly this case.
+- Haiku's other misses: no date for two FPPC hearings held "on or after November 19" (42-Z 1373 and
+  1378), the continuation days added to a Fish and Game hearing (47-Z 1590), and one midnight
+  cut-off left blank (46-Z 1539).
+- Each model ran once per input, so part of the change from the first run may be ordinary variation.
 
 ## Sealed set
 
@@ -82,3 +98,6 @@ check of the hard ones:
 
 Rule: `segment.py`, `regex_arm.py`, the `model_arm.py` prompt and `score.py` are frozen at a named
 commit before anything is scored on this set, and any later change is a new version.
+
+The sealed run reports the same columns for regex v3, Haiku 5.5 and Sonnet 5.6, plus one more: how
+many wrong closes carry a `date_problem`, since those are the ones a verify step could catch.
