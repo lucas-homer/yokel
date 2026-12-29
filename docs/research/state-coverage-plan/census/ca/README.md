@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 4 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04).
+confirmed. Adjudicated so far: 5 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01).
 
 ## Files
 
@@ -70,14 +70,13 @@ once or twice, and once "Pacific Standard Time (PST)".
   or extended to "the conclusion of the public hearing, if requested". Six hearings fall after
   the comment close, and one SAB close is printed as October 19, below the 45-day minimum; the agency's own posted
   notice says November 9, so gold uses November 9.
-- **Multi-session hearings:** a county-by-county hearing table (45-Z, OSFM; not itemized in v0)
+- **Multi-session hearings:** a county-by-county hearing table (45-Z, OSFM; 35 sessions itemized in gold)
   and Fish and Game's two-meeting pattern.
 
 ## Known gaps in v0
 
 - 15 proposed actions have `hearing.status: "unverified"`: no scheduled hearing was found, but the
   "not scheduled, on request" wording was not confirmed.
-- The OSFM county hearing table is summarized, not itemized.
 - Labels came from native text (`pdftotext`) read by an agent, with page checks. The same text
   layer is one of the extraction arms, so a human check against the PDF pages matters most for
   the flagged records.
