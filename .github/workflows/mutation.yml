@@ -93,7 +93,7 @@ jobs:
           fi
 
       - name: Save the incremental result
-        if: steps.scope.outputs.scope == 'full' && github.event_name != 'pull_request'
+        if: steps.scope.outputs.scope == 'full' && github.event_name != 'pull_request' && always()
         uses: actions/cache/save@v4
         with:
           path: apps/docketclock/reports/stryker-incremental.json
