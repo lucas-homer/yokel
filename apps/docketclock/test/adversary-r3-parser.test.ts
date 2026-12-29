@@ -1,4 +1,4 @@
-import type { OcdId } from "@yokel/contracts";
+import { type OcdId, FrDocumentNumber, ObservationId } from "@yokel/contracts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -8,7 +8,7 @@ import {
 const original = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 function ev(
   text: string,
@@ -16,9 +16,9 @@ function ev(
 ): AmendmentEvidence {
   return {
     ocd_id: "B" as OcdId,
-    fr_document_number: "2026-20000",
-    fr_observation_id: "b",
-    govinfo_observation_id: "g",
+    fr_document_number: FrDocumentNumber.parse("2026-20000"),
+    fr_observation_id: ObservationId.parse("b"),
+    govinfo_observation_id: ObservationId.parse("g"),
     publication_date: "2026-10-01",
     is_extension: true,
     is_correction: false,

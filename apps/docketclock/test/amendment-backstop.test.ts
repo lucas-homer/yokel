@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { type Observation, OcdId } from "@yokel/contracts";
+import { type Observation, OcdId, FrDocumentNumber } from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -69,7 +69,7 @@ async function insert(o: Observation) {
 }
 const govinfo = (html: string, fetchedAt: string) => ({
   ...parseGovinfoObservation({
-    frDocNum: "2026-19710",
+    frDocNum: FrDocumentNumber.parse("2026-19710"),
     publicationDate: "2026-09-25",
     url: "https://www.govinfo.gov/content/pkg/FR-2026-09-25/html/2026-19710.htm",
     html,

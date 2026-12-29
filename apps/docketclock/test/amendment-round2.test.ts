@@ -20,7 +20,7 @@ import {
   type AmendmentEvidence,
   type AmendmentInputs,
 } from "../src/reconcile/amendment.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, FrDocumentNumber, ObservationId } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -34,7 +34,7 @@ function assert(name: string, cond: boolean, detail = "") {
 const ORIG = {
   fr_close: "2026-10-16",
   publication_date: "2026-09-01",
-  fr_document_number: "2026-10000",
+  fr_document_number: FrDocumentNumber.parse("2026-10000"),
 };
 let seq = 0;
 function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
@@ -43,8 +43,12 @@ function ev(over: Partial<AmendmentEvidence> = {}): AmendmentEvidence {
     ocd_id: OcdId.parse(
       `ocd-participation-window/federal/2026-3${String(seq).padStart(4, "0")}`,
     ),
-    fr_document_number: `2026-3${String(seq).padStart(4, "0")}`,
-    fr_observation_id: `00000000-0000-4000-8000-0000000030${String(seq).padStart(2, "0")}`,
+    fr_document_number: FrDocumentNumber.parse(
+      `2026-3${String(seq).padStart(4, "0")}`,
+    ),
+    fr_observation_id: ObservationId.parse(
+      `00000000-0000-4000-8000-0000000030${String(seq).padStart(2, "0")}`,
+    ),
     govinfo_observation_id: null,
     publication_date: "2026-10-01",
     is_extension: true,
@@ -64,7 +68,10 @@ const kind = (o: ReturnType<typeof resolveAmendedClose>) =>
 // ── #1 — the timeline rule ──────────────────────────────────────────────────────────────────────────
 {
   const ext = ev();
-  const sameAgain = { ...ext, fr_observation_id: "refetch-same" };
+  const sameAgain = {
+    ...ext,
+    fr_observation_id: ObservationId.parse("refetch-same"),
+  };
   const removed: AmendmentEvidence[] = []; // the re-fetched row no longer identifies an amendment
   const tl = (states: [string, AmendmentEvidence[]][]): AmendmentInputs => ({
     original: ORIG,

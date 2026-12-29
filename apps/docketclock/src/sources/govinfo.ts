@@ -42,6 +42,7 @@ import {
   type ObservationCandidate,
 } from "./observation-candidate.js";
 import type { OcdId } from "@yokel/contracts";
+import type { FrDocumentNumber } from "@yokel/contracts";
 
 /** Pins the text-extraction rules below. Bump when govinfoPlainText / the section extractors change. */
 export const PARSER_VERSION = "govinfo-v1";
@@ -188,7 +189,7 @@ export function extractCorrectionBody(text: string): string | null {
  * classification (the FR observation of the same document carries those).
  */
 export function parseGovinfoObservation(input: {
-  frDocNum: string;
+  frDocNum: FrDocumentNumber;
   publicationDate: string;
   url: string;
   html: string;
@@ -344,7 +345,7 @@ export async function govinfoSweepOnce(
   const rows = await sql<
     {
       ocd_id: OcdId;
-      fr_document_number: string;
+      fr_document_number: FrDocumentNumber;
       publication_date: string;
       is_correction: boolean;
       correction_of: string | null;

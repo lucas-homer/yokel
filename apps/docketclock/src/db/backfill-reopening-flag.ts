@@ -30,6 +30,7 @@ import {
   PARSER_VERSION as REGS_PARSER_VERSION,
   regsNoticeFlags,
 } from "../sources/regulations-gov.js";
+import type { ObservationId } from "@yokel/contracts";
 
 export interface BackfillResult {
   scanned: number; // observations examined
@@ -44,7 +45,7 @@ export interface BackfillResult {
 export async function backfillReopeningFlag(sql: Sql): Promise<BackfillResult> {
   const rows = await sql<
     {
-      observation_id: string;
+      observation_id: ObservationId;
       source: string;
       raw: unknown;
       is_extension: boolean;

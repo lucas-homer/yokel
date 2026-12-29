@@ -40,6 +40,7 @@ import {
   AMENDMENT_TERMS,
 } from "../src/sources/federal-register.js";
 import { pollFrOnce, type FrPollDeps } from "../src/poll/fr-poll.js";
+import { RegsDocumentId, FrDocumentNumber } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -62,7 +63,7 @@ const SOURCE = "federal_register";
  * lands on its own ocd_id), and overlay field overrides per case.
  */
 function frDetail(
-  documentNumber: string,
+  documentNumber: FrDocumentNumber,
   overrides: Record<string, unknown> = {},
 ): unknown {
   const raw = JSON.parse(JSON.stringify(frFixture)) as Record<string, unknown>;
@@ -73,7 +74,7 @@ function frDetail(
 
 /** One doc in the SERVER-HONORING fake's backing set: list metadata + the detail it would return. */
 interface FakeDoc {
-  documentNumber: string;
+  documentNumber: FrDocumentNumber;
   publicationDate: string; // immutable print date (the B1 trap: can be far in the past)
   commentsCloseOn: string; // the open-comment cutoff the fake filters on
   regsDocumentId?: string | null; // override the fixture's regulations_dot_gov_info.document_id
@@ -134,7 +135,7 @@ function serverFake(opts: {
     // suite (fr-keyword-poll.test.ts); here we stub it to EMPTY so these open-set assertions stay
     // deterministic (otherwise the poller's default listKeywordPage would hit the live FR API).
     listKeywordPage: async () => [],
-    fetchDetail: async (documentNumber: string) => {
+    fetchDetail: async (documentNumber: FrDocumentNumber) => {
       if (opts.fetchCalls)
         opts.fetchCalls.set(
           documentNumber,
@@ -219,9 +220,9 @@ try {
     // OLD: an open doc published ~18 months ago. THIS is the B1 trap — under the old publication_date
     // cursor (initialLookbackDays ~ 12) a fresh deploy would never list it, and the cursor would bury it
     // forever. With full-open-set discovery it MUST be listed/fetched/ingested.
-    const docOld = "2024-OLD01"; // pub 2024-12-15 (~18mo before 2026-06), comment still open
-    const docNew = "2026-NEW01"; // pub recently
-    const docCarriesRegs = "2024-OLD02"; // also old, carries the fixture's regs_document_id
+    const docOld = FrDocumentNumber.parse("2024-OLD01"); // pub 2024-12-15 (~18mo before 2026-06), comment still open
+    const docNew = FrDocumentNumber.parse("2026-NEW01"); // pub recently
+    const docCarriesRegs = FrDocumentNumber.parse("2024-OLD02"); // also old, carries the fixture's regs_document_id
 
     const fetchCalls = new Map<string, number>();
     const set: FakeDoc[] = [
@@ -263,7 +264,11 @@ try {
       String(s1.skipped),
     );
     const rows1 = await sql<
-      { ocd_id: string; status: string; regs_document_id: string | null }[]
+      {
+        ocd_id: string;
+        status: string;
+        regs_document_id: RegsDocumentId | null;
+      }[]
     >`select ocd_id, status, regs_document_id from participation_windows order by ocd_id`;
     assert(
       "B1 BACK-CATALOG: the 18-month-old doc produced an OPEN window",
@@ -356,7 +361,7 @@ try {
 
     // CYCLE 4 + 5: FAILURE RETRIED VIA RE-LIST. Add a doc whose fetchDetail throws → stays unseen; next
     // cycle (no failOn) it IS ingested. Proves the re-list retry replaces the old contiguous cursor.
-    const docFail = "2026-FAIL1";
+    const docFail = FrDocumentNumber.parse("2026-FAIL1");
     set.push({
       documentNumber: docFail,
       publicationDate: "2026-05-30",
@@ -412,7 +417,7 @@ try {
     );
     await runMigrations(sql);
 
-    const docFail = "2026-DLFAIL1";
+    const docFail = FrDocumentNumber.parse("2026-DLFAIL1");
     const maxFailAttempts = 3;
     const retryMs = 6 * 3_600_000;
     const set: FakeDoc[] = [
@@ -539,7 +544,7 @@ try {
     const set: FakeDoc[] = [];
     for (let i = 1; i <= 5; i++) {
       set.push({
-        documentNumber: `2026-TR00${i}`,
+        documentNumber: FrDocumentNumber.parse(`2026-TR00${i}`),
         publicationDate: `2026-05-0${i}`,
         commentsCloseOn: "2026-08-01",
         regsDocumentId: null,
@@ -578,13 +583,13 @@ try {
     await runMigrations(sql);
     const set: FakeDoc[] = [
       {
-        documentNumber: "2026-30001",
+        documentNumber: FrDocumentNumber.parse("2026-30001"),
         publicationDate: "2026-06-10",
         commentsCloseOn: "2026-07-10",
         regsDocumentId: null,
       },
       {
-        documentNumber: "2026-30002",
+        documentNumber: FrDocumentNumber.parse("2026-30002"),
         publicationDate: "2026-06-11",
         commentsCloseOn: "2026-07-11",
         regsDocumentId: null,

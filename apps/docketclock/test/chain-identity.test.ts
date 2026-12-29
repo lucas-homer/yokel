@@ -43,7 +43,7 @@ import {
   extractCorrectionBody,
   extractDatesSection,
 } from "../src/sources/govinfo.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, ObservationId, FrDocumentNumber } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -60,10 +60,10 @@ const FIX = join(
   "fr-amendments",
 );
 interface StoredRow {
-  observation_id: string;
+  observation_id: ObservationId;
   ocd_id: string;
   source: string;
-  fr_document_number: string | null;
+  fr_document_number: FrDocumentNumber | null;
   is_extension: boolean;
   is_correction: boolean;
   is_withdrawal: boolean;
@@ -73,23 +73,23 @@ interface StoredRow {
 const stored = JSON.parse(
   readFileSync(join(FIX, "stored", "observations.json"), "utf8"),
 ) as StoredRow[];
-const api = (doc: string) =>
+const api = (doc: FrDocumentNumber) =>
   JSON.parse(
     readFileSync(join(FIX, "fr-api", `${doc}.json`), "utf8"),
   ) as Record<string, unknown>;
-const govText = (doc: string, correction: boolean) => {
+const govText = (doc: FrDocumentNumber, correction: boolean) => {
   const t = govinfoPlainText(
     readFileSync(join(FIX, "govinfo", `${doc}.htm`), "utf8"),
   );
   return correction ? extractCorrectionBody(t) : extractDatesSection(t);
 };
-const ocd = (doc: string) =>
+const ocd = (doc: FrDocumentNumber) =>
   OcdId.parse(`ocd-participation-window/federal/${doc}`);
 const NOW = new Date("2026-10-27T12:00:00Z");
 
 /** A candidate from the STORED latest FR row (falls back to the live FR JSON when never ingested). */
 function cand(
-  doc: string,
+  doc: FrDocumentNumber,
   over: Partial<ChainCandidate> = {},
   withGov = false,
 ): ChainCandidate {
@@ -105,7 +105,7 @@ function cand(
   const flags = row ?? frNoticeFlags(raw);
   return {
     ocd_id: ocd(doc),
-    fr_observation_id: row?.observation_id ?? `obs-${doc}`,
+    fr_observation_id: row?.observation_id ?? ObservationId.parse(`obs-${doc}`),
     fr_document_number: doc,
     docket_ids: fr.docketIds,
     rin: fr.rin,
@@ -131,7 +131,9 @@ function cand(
 // ── fr-v3 correction rule ───────────────────────────────────────────────────────────────────────────
 {
   const c1Stored = stored.find(
-    (r) => r.ocd_id === ocd("C1-2026-18574") && r.source === "federal_register",
+    (r) =>
+      r.ocd_id === ocd(FrDocumentNumber.parse("C1-2026-18574")) &&
+      r.source === "federal_register",
   )!;
   assert(
     "fixture: C1-2026-18574 was stored fr-v2 with is_correction=false",
@@ -143,18 +145,27 @@ function cand(
   );
   assert(
     "derivedIsCorrection: an ordinary row stays false",
-    !derivedIsCorrection(stored.find((r) => r.ocd_id === ocd("2026-18574"))!),
+    !derivedIsCorrection(
+      stored.find(
+        (r) => r.ocd_id === ocd(FrDocumentNumber.parse("2026-18574")),
+      )!,
+    ),
   );
   assert(
     "frNoticeFlags (fr-v3): C1 live JSON → is_correction=true",
-    frNoticeFlags(api("C1-2026-18574")).is_correction === true,
+    frNoticeFlags(api(FrDocumentNumber.parse("C1-2026-18574")))
+      .is_correction === true,
   );
   assert(
     "frNoticeFlags: an empty correction_of is not a correction",
-    frNoticeFlags({ ...api("2026-18481"), correction_of: "" }).is_correction ===
-      false,
+    frNoticeFlags({
+      ...api(FrDocumentNumber.parse("2026-18481")),
+      correction_of: "",
+    }).is_correction === false,
   );
-  const parsed = parseFrObservation(api("C1-2026-18574"));
+  const parsed = parseFrObservation(
+    api(FrDocumentNumber.parse("C1-2026-18574")),
+  );
   assert(
     "parseFrObservation: fr-v3 stamp + is_correction",
     PARSER_VERSION === "fr-v3" &&
@@ -172,13 +183,14 @@ function cand(
       frDocNumberFromUrl("") === null &&
       frDocNumberFromUrl(null) === null,
   );
-  const fr = extractFr(api("2026-18574"));
+  const fr = extractFr(api(FrDocumentNumber.parse("2026-18574")));
   assert(
     "extractFr: citation + corrections (live JSON) / correctionOf",
     fr.citation === "91 FR 57968" &&
       fr.corrections.join() === "C1-2026-18574" &&
       fr.correctionOf === null &&
-      extractFr(api("C1-2026-18574")).correctionOf === "2026-18574",
+      extractFr(api(FrDocumentNumber.parse("C1-2026-18574"))).correctionOf ===
+        "2026-18574",
   );
 }
 
@@ -206,11 +218,11 @@ assert(
 );
 {
   const idx = buildCitationIndex([
-    { citation: "91 FR 1", fr_document_number: "A" },
-    { citation: "91 FR 1", fr_document_number: "A" },
-    { citation: "91 FR 1", fr_document_number: "B" },
-    { citation: "91 FR 2", fr_document_number: "C" },
-    { citation: null, fr_document_number: "D" },
+    { citation: "91 FR 1", fr_document_number: FrDocumentNumber.parse("A") },
+    { citation: "91 FR 1", fr_document_number: FrDocumentNumber.parse("A") },
+    { citation: "91 FR 1", fr_document_number: FrDocumentNumber.parse("B") },
+    { citation: "91 FR 2", fr_document_number: FrDocumentNumber.parse("C") },
+    { citation: null, fr_document_number: FrDocumentNumber.parse("D") },
   ]);
   assert(
     "citation index: DISTINCT document numbers per citation",
@@ -219,12 +231,12 @@ assert(
 }
 
 // ── linkBasis on the recorded documents ─────────────────────────────────────────────────────────────
-const usdaA = cand("2026-18531");
-const usdaB = cand("2026-19710", {}, true);
-const censusA = cand("2026-18481");
-const censusB = cand("2026-20328");
-const irsA = cand("2026-18574");
-const irsB = cand("C1-2026-18574", {}, true);
+const usdaA = cand(FrDocumentNumber.parse("2026-18531"));
+const usdaB = cand(FrDocumentNumber.parse("2026-19710"), {}, true);
+const censusA = cand(FrDocumentNumber.parse("2026-18481"));
+const censusB = cand(FrDocumentNumber.parse("2026-20328"));
+const irsA = cand(FrDocumentNumber.parse("2026-18574"));
+const irsB = cand(FrDocumentNumber.parse("C1-2026-18574"), {}, true);
 const all = [usdaA, usdaB, censusA, censusB, irsA, irsB];
 const idx = buildCitationIndex(all);
 
@@ -301,9 +313,9 @@ assert(
 {
   const dup = {
     ...usdaA,
-    ocd_id: ocd("2026-99999"),
-    fr_document_number: "2026-99999",
-    fr_observation_id: "obs-dup",
+    ocd_id: ocd(FrDocumentNumber.parse("2026-99999")),
+    fr_document_number: FrDocumentNumber.parse("2026-99999"),
+    fr_observation_id: ObservationId.parse("obs-dup"),
     docket_ids: ["UNRELATED"],
   };
   const set = [usdaA, usdaB, dup];
@@ -435,8 +447,8 @@ assert(
 }
 {
   // USCG reopening 19895 → 17216: its FR dates cite 91 FR 54729 on the shared docket.
-  const a = cand("2026-17216");
-  const b = cand("2026-19895");
+  const a = cand(FrDocumentNumber.parse("2026-17216"));
+  const b = cand(FrDocumentNumber.parse("2026-19895"));
   const links = chainReconcile([a, b], NOW);
   assert(
     "chain: USCG reopening links deterministically by citation and carries `reopening`",

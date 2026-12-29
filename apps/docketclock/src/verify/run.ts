@@ -51,6 +51,7 @@ import {
 } from "./select.js";
 import { computeVerdict, type PostCloseObservation } from "./verdict.js";
 import type { OcdId } from "@yokel/contracts";
+import type { ObservationId } from "@yokel/contracts";
 
 const log = componentLogger("verify");
 
@@ -193,7 +194,7 @@ async function evaluateWatch(
   // multi-target amendment landing post-close is seen by every window it touches).
   const postClose = await sql<
     Array<{
-      observation_id: string;
+      observation_id: ObservationId;
       fetched_at: Date;
       is_extension: boolean;
       is_correction: boolean;

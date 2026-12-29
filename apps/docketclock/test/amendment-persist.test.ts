@@ -20,7 +20,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Observation, OcdId } from "@yokel/contracts";
+import {
+  type Observation,
+  OcdId,
+  ObservationId,
+  FrDocumentNumber,
+} from "@yokel/contracts";
 import { createClient } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
 import { ingestObservation } from "../src/ingest/observe.js";
@@ -82,7 +87,7 @@ interface WindowRow {
   raw_fr_close_date: string | null;
   version: number;
   change_history: unknown[];
-  current_observation_ids: string[];
+  current_observation_ids: ObservationId[];
   reconciler_version: string;
 }
 
@@ -301,7 +306,7 @@ try {
     trig2.scanned === 4 && trig2.versionBumped === 0 && trig2.failed === 0,
   );
 
-  const usdaGov = await sql<{ observation_id: string }[]>`
+  const usdaGov = await sql<{ observation_id: ObservationId }[]>`
     select observation_id from observations where source = 'govinfo' and ocd_id = ${ocd("2026-19710")}
   `;
   for (const [id, close, raw] of [
@@ -481,7 +486,7 @@ try {
   );
   const nulRows = await sql<
     {
-      fr_document_number: string;
+      fr_document_number: FrDocumentNumber;
       raw: { html: string };
       payload_hash: string;
       raw_dates_text: string | null;
@@ -493,13 +498,15 @@ try {
   const byDoc = new Map(nulRows.map((r) => [r.fr_document_number, r]));
   assert(
     "NUL pages: stored html is the page minus U+0000 (no other change)",
-    byDoc.get("2026-13404")!.raw.html === stripNul(nulPages["2026-13404"]!) &&
-      byDoc.get("2026-14439")!.raw.html === stripNul(nulPages["2026-14439"]!) &&
+    byDoc.get(FrDocumentNumber.parse("2026-13404"))!.raw.html ===
+      stripNul(nulPages["2026-13404"]!) &&
+      byDoc.get(FrDocumentNumber.parse("2026-14439"))!.raw.html ===
+        stripNul(nulPages["2026-14439"]!) &&
       !nulRows.some((r) => r.raw.html.includes("\u0000")),
   );
   const reparse = (html: string) =>
     parseGovinfoObservation({
-      frDocNum: "2026-13404",
+      frDocNum: FrDocumentNumber.parse("2026-13404"),
       publicationDate: "2026-07-02",
       url: govinfoHtmlUrl("2026-07-02", "2026-13404"),
       html,
@@ -507,11 +514,11 @@ try {
     }).payload_hash;
   assert(
     "NUL pages: payload_hash is over the NORMALIZED raw (deterministic; equals a NUL-free fetch)",
-    byDoc.get("2026-13404")!.payload_hash ===
+    byDoc.get(FrDocumentNumber.parse("2026-13404"))!.payload_hash ===
       reparse(nulPages["2026-13404"]!) &&
-      byDoc.get("2026-13404")!.payload_hash ===
+      byDoc.get(FrDocumentNumber.parse("2026-13404"))!.payload_hash ===
         reparse(stripNul(nulPages["2026-13404"]!)) &&
-      byDoc.get("2026-13404")!.payload_hash ===
+      byDoc.get(FrDocumentNumber.parse("2026-13404"))!.payload_hash ===
         payloadHash(
           (
             await sql<{ raw: unknown }[]>`
@@ -523,32 +530,38 @@ try {
   );
   assert(
     "NUL page DATES extraction (2026-13404, NULs at line starts before DATES)",
-    byDoc.get("2026-13404")!.raw_dates_text ===
+    byDoc.get(FrDocumentNumber.parse("2026-13404"))!.raw_dates_text ===
       "Submit comments on or before August 31, 2026.",
-    JSON.stringify(byDoc.get("2026-13404")!.raw_dates_text),
+    JSON.stringify(
+      byDoc.get(FrDocumentNumber.parse("2026-13404"))!.raw_dates_text,
+    ),
   );
   assert(
     "NUL page DATES extraction (2026-14439, 1.2 MB rule with running-head NULs)",
     byDoc
-      .get("2026-14439")!
+      .get(FrDocumentNumber.parse("2026-14439"))!
       .raw_dates_text?.startsWith(
         "This rule has been classified as a major rule",
       ) === true &&
       byDoc
-        .get("2026-14439")!
+        .get(FrDocumentNumber.parse("2026-14439"))!
         .raw_dates_text?.endsWith("terminate the rule.") === true,
-    JSON.stringify(byDoc.get("2026-14439")!.raw_dates_text),
+    JSON.stringify(
+      byDoc.get(FrDocumentNumber.parse("2026-14439"))!.raw_dates_text,
+    ),
   );
   assert(
     "NUL correction page: the line-anchored correction body is still found",
     byDoc
-      .get("C9-2026-14439")!
+      .get(FrDocumentNumber.parse("C9-2026-14439"))!
       .raw_dates_text?.startsWith("In proposed rule document 2026-18574") ===
       true &&
       byDoc
-        .get("C9-2026-14439")!
+        .get(FrDocumentNumber.parse("C9-2026-14439"))!
         .raw_dates_text?.includes("should read ``October 26, 2026''") === true,
-    JSON.stringify(byDoc.get("C9-2026-14439")!.raw_dates_text),
+    JSON.stringify(
+      byDoc.get(FrDocumentNumber.parse("C9-2026-14439"))!.raw_dates_text,
+    ),
   );
 
   // ══ STARVATION — more than `cap` permanently failing candidates ahead of a good one ════════════

@@ -60,10 +60,15 @@ import {
   isDerivationSource,
 } from "../reconcile/review-evidence.js";
 import type { OcdId } from "@yokel/contracts";
+import {
+  RegsDocumentId,
+  type FrDocumentNumber,
+  type ObservationId,
+} from "@yokel/contracts";
 
 /** A parked item: the window's latest verdict is an HONORED `escalate` (PR-A2, ADR 0015). */
 export interface EscalationMark {
-  observation_id: string;
+  observation_id: ObservationId;
   operator: string;
   reviewer: HumanReviewVerdictReviewer;
   fetched_at: string;
@@ -244,7 +249,7 @@ export interface SourceSummary {
    * rows are evidence about this window too (its derivation reads them), so they are --expect hashes.
    */
   amendment_window?: string;
-  observation_id: string;
+  observation_id: ObservationId;
   fetched_at: string;
   payload_hash: string;
   /**
@@ -268,14 +273,14 @@ export interface SourceSummary {
  * `show --blind` used to omit everything the evidence card asks for.)
  */
 export interface WindowIdentity {
-  fr_document_number: string | null;
+  fr_document_number: FrDocumentNumber | null;
   title: string | null;
   /** e.g. "91 FR 54096" — the FR citation an extension notice uses to name this document. */
   citation: string | null;
   publication_date: string | null;
   docket_ids: string[];
   rins: string[];
-  regs_document_id: string | null;
+  regs_document_id: RegsDocumentId | null;
   regs_docket_id: string | null;
   regs_title: string | null;
   /** The FR document number Regulations.gov attaches to its document — the cross-source identity check. */
@@ -283,14 +288,14 @@ export interface WindowIdentity {
 }
 
 export interface PriorVerdict {
-  observation_id: string;
+  observation_id: ObservationId;
   fetched_at: string;
   verdict: HumanReviewVerdict | { unparseable: true };
 }
 
 /** The latest verdict IF the engine honors it (selectHonoredVerdict) — what `show` reports as such. */
 export interface HonoredSummary {
-  observation_id: string;
+  observation_id: ObservationId;
   kind: HumanReviewVerdictKind;
   reviewer: HumanReviewVerdictReviewer;
   operator: string;
@@ -302,7 +307,7 @@ export interface HonoredSummary {
 /** A non-evidence source row shown for context (today: the window's own GovInfo published text). */
 export interface ContextSource {
   source: string;
-  observation_id: string;
+  observation_id: ObservationId;
   fetched_at: string;
   /** the extracted DATES section / correction instructions (govinfo raw_dates_text). */
   dates_text: string | null;
@@ -358,7 +363,7 @@ export async function reviewShow(
   const latest = await sql<
     {
       source: string;
-      observation_id: string;
+      observation_id: ObservationId;
       fetched_at: Date;
       payload_hash: string;
       raw: unknown;
@@ -368,8 +373,8 @@ export async function reviewShow(
       is_reopening: boolean;
       is_correction: boolean;
       ocd_id: OcdId;
-      fr_document_number: string | null;
-      regs_document_id: string | null;
+      fr_document_number: FrDocumentNumber | null;
+      regs_document_id: RegsDocumentId | null;
       regs_object_id: string | null;
       parser_version: string | null;
     }[]
@@ -431,7 +436,9 @@ export async function reviewShow(
       open = f.openForComment ?? null;
       const data = ((o.raw ?? {}) as { data?: Record<string, unknown> }).data;
       const attrs = (data?.attributes ?? {}) as Record<string, unknown>;
-      identity.regs_document_id = str(data?.id);
+      const regsId = str(data?.id);
+      identity.regs_document_id =
+        regsId === null ? null : RegsDocumentId.parse(regsId);
       identity.regs_docket_id = f.docketId;
       identity.regs_title = str(attrs.title);
       identity.regs_fr_doc_num = str(attrs.frDocNum);
@@ -526,7 +533,7 @@ export async function reviewShow(
   }));
 
   const verdictRows = await sql<
-    { observation_id: string; fetched_at: Date; raw: unknown }[]
+    { observation_id: ObservationId; fetched_at: Date; raw: unknown }[]
   >`
     select observation_id, fetched_at, raw from observations
     where ocd_id = ${ocdId} and source = 'human_review'
@@ -597,7 +604,7 @@ export interface ResolveInput {
 export interface ResolveOutcome {
   inserted: boolean;
   /** The observation_id of the row written; null when an identical verdict was already latest. */
-  observationId: string | null;
+  observationId: ObservationId | null;
   reviewedHashes: string[];
   result: ReconcileOcdIdResult;
   /**
@@ -616,7 +623,7 @@ export interface ResolveOutcome {
  */
 export function honoredIsThisWrite(
   honored: HonoredVerdict | null,
-  write: { observationId: string | null; payloadHash: string },
+  write: { observationId: ObservationId | null; payloadHash: string },
 ): boolean {
   if (!honored) return false;
   return write.observationId !== null
@@ -816,7 +823,7 @@ export type VerdictStanding =
   | "unparseable";
 
 export interface LogEntry {
-  observation_id: string;
+  observation_id: ObservationId;
   ocd_id: OcdId;
   fetched_at: string;
   verdict: HumanReviewVerdict | { unparseable: true };
@@ -899,7 +906,12 @@ export async function reviewLog(
       throw new Error(`reviewLog: ${k} filter must not be empty`);
   // Fetch one more than asked: the only honest way to say "there were more".
   const fetched = await sql<
-    { observation_id: string; ocd_id: OcdId; fetched_at: Date; raw: unknown }[]
+    {
+      observation_id: ObservationId;
+      ocd_id: OcdId;
+      fetched_at: Date;
+      raw: unknown;
+    }[]
   >`
     select observation_id, ocd_id, fetched_at, raw from observations
     where source = 'human_review'
@@ -1005,7 +1017,12 @@ export async function reviewCorpus(
   now: Date = new Date(),
 ): Promise<Corpus> {
   const latest = await sql<
-    { ocd_id: OcdId; observation_id: string; fetched_at: Date; raw: unknown }[]
+    {
+      ocd_id: OcdId;
+      observation_id: ObservationId;
+      fetched_at: Date;
+      raw: unknown;
+    }[]
   >`
     select distinct on (ocd_id) ocd_id, observation_id, fetched_at, raw
     from observations

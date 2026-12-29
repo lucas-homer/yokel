@@ -38,6 +38,11 @@ import {
   computeVerdict,
   type PostCloseObservation,
 } from "../src/verify/verdict.js";
+import type {
+  FrDocumentNumber,
+  ObservationId,
+  RegsDocumentId,
+} from "@yokel/contracts";
 
 const envPath = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
@@ -123,8 +128,8 @@ async function main(): Promise<void> {
 
     const windows = await sql<
       Array<{
-        fr_document_number: string | null;
-        regs_document_id: string | null;
+        fr_document_number: FrDocumentNumber | null;
+        regs_document_id: RegsDocumentId | null;
         resolved_close_utc: Date | null;
         status: string;
         last_checked_at: Date | null;
@@ -142,7 +147,7 @@ async function main(): Promise<void> {
     // Identical shape + linkage paths as evaluateWatch (src/verify/run.ts).
     const postClose = await sql<
       Array<{
-        observation_id: string;
+        observation_id: ObservationId;
         fetched_at: Date;
         is_extension: boolean;
         is_correction: boolean;
@@ -163,7 +168,7 @@ async function main(): Promise<void> {
       Array<{
         was_correct: boolean | null;
         basis: string;
-        contradicting_observation_ids: string[];
+        contradicting_observation_ids: ObservationId[];
         verified_at_utc: Date;
       }>
     >`

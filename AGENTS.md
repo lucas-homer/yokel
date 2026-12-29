@@ -66,6 +66,9 @@ Full designs: `docs/architecture/docketclock.md` and `docs/architecture/watershe
   back to the agent; before it stops, `pnpm typecheck` and `pnpm lint` run on the whole repo. Other agents
   and harnesses: run `pnpm check:file <path>` after each edit, and both whole-repo checks before calling
   work done. Fix findings; don't disable rules or add suppressions to get past them.
+- **Database tests on Postgres 18.** `pnpm db:test` starts a throwaway Postgres 18 from npm packages pinned
+  in the lockfile (no Docker or Homebrew) and prints its `DATABASE_URL`; `pnpm test:db` starts it and runs
+  the DocketClock suite against it. CI runs the same major version, so a test passing locally passes there.
 - ADRs use the lightweight format in `docs/decisions/0001-record-architecture-decisions.md`.
 
 ## Naming

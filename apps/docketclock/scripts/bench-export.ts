@@ -27,6 +27,7 @@ import {
   pointInTimeQuestion,
 } from "../src/bench/questions.js";
 import type { Answer, Item } from "../src/bench/types.js";
+import type { FrDocumentNumber, RegsDocumentId } from "@yokel/contracts";
 
 const { values } = parseArgs({
   options: {
@@ -61,8 +62,8 @@ function shuffled<T>(xs: T[], seed: number): T[] {
 
 interface WindowRow {
   ocd_id: OcdId;
-  fr_document_number: string | null;
-  regs_document_id: string | null;
+  fr_document_number: FrDocumentNumber | null;
+  regs_document_id: RegsDocumentId | null;
   docket_id: unknown;
   resolved_close_utc: Date | null;
   confidence: string;

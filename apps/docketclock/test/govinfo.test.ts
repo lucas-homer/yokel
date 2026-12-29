@@ -15,6 +15,7 @@
  *
  * Run: pnpm --filter @yokel/docketclock exec tsx test/govinfo.test.ts
  */
+import { FrDocumentNumber } from "@yokel/contracts";
 import { createServer, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -132,7 +133,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
 {
   const url = govinfoHtmlUrl("2026-09-28", "C1-2026-18574");
   const c = parseGovinfoObservation({
-    frDocNum: "C1-2026-18574",
+    frDocNum: FrDocumentNumber.parse("C1-2026-18574"),
     publicationDate: "2026-09-28",
     url,
     html: html("C1-2026-18574"),
@@ -167,7 +168,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
       raw.url === url,
   );
   const again = parseGovinfoObservation({
-    frDocNum: "C1-2026-18574",
+    frDocNum: FrDocumentNumber.parse("C1-2026-18574"),
     publicationDate: "2026-09-28",
     url,
     html: html("C1-2026-18574"),
@@ -183,7 +184,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
     ObservationCandidateSchema.safeParse(c).success,
   );
   const ext = parseGovinfoObservation({
-    frDocNum: "2026-19710",
+    frDocNum: FrDocumentNumber.parse("2026-19710"),
     publicationDate: "2026-09-25",
     url: govinfoHtmlUrl("2026-09-25", "2026-19710"),
     html: html("2026-19710"),
@@ -194,7 +195,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
     ext.raw_dates_text?.endsWith("on or before November 2, 2026.") === true,
   );
   const fallback = parseGovinfoObservation({
-    frDocNum: "2026-20328",
+    frDocNum: FrDocumentNumber.parse("2026-20328"),
     publicationDate: "2026-10-05",
     url: govinfoHtmlUrl("2026-10-05", "2026-20328"),
     html: html("2026-20328"),
@@ -208,7 +209,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
   let threw = false;
   try {
     parseGovinfoObservation({
-      frDocNum: "",
+      frDocNum: FrDocumentNumber.parse(""),
       publicationDate: "2026-10-05",
       url: "x",
       html: "<pre></pre>",
@@ -245,14 +246,14 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
       "&#0;|&#x0;|&#xD800;|&#55296;",
   );
   const c = parseGovinfoObservation({
-    frDocNum: "2026-13404",
+    frDocNum: FrDocumentNumber.parse("2026-13404"),
     publicationDate: "2026-07-02",
     url: govinfoHtmlUrl("2026-07-02", "2026-13404"),
     html: page,
     isCorrection: false,
   });
   const clean = parseGovinfoObservation({
-    frDocNum: "2026-13404",
+    frDocNum: FrDocumentNumber.parse("2026-13404"),
     publicationDate: "2026-07-02",
     url: govinfoHtmlUrl("2026-07-02", "2026-13404"),
     html: stripNul(page),
@@ -265,7 +266,7 @@ const html = (doc: string) => readFileSync(join(FIX, `${doc}.htm`), "utf8");
       c.raw_dates_text === clean.raw_dates_text,
   );
   const big = parseGovinfoObservation({
-    frDocNum: "2026-14439",
+    frDocNum: FrDocumentNumber.parse("2026-14439"),
     publicationDate: "2026-07-17",
     url: govinfoHtmlUrl("2026-07-17", "2026-14439"),
     html: html("2026-14439"),

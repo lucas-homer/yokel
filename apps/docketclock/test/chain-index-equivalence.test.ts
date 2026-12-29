@@ -24,7 +24,7 @@ import {
   type ChainCandidate,
   type ChainConflict,
 } from "../src/reconcile/chain.js";
-import { OcdId } from "@yokel/contracts";
+import { OcdId, ObservationId, FrDocumentNumber } from "@yokel/contracts";
 
 let failures = 0;
 const out: string[] = [];
@@ -113,7 +113,8 @@ function corpus(
     (_, i) => `EPA-HQ-${i}`,
   );
   const rins = ["2060-AA01", "2060-AA02", "1018-BF33", ""];
-  const docNum = (i: number) => `2026-${String(10000 + i)}`;
+  const docNum = (i: number) =>
+    FrDocumentNumber.parse(`2026-${String(10000 + i)}`);
   // Citations: mostly plain shape, some duplicated (non-unique → basis off), some odd shapes (fallback).
   const citation = (i: number) => {
     const r = rnd();
@@ -144,7 +145,7 @@ function corpus(
       ocd_id: OcdId.parse(
         `ocd-participation-window/federal/w${i % Math.max(1, n - 3)}`,
       ), // a few shared ocd_ids
-      fr_observation_id: `obs-${i}`,
+      fr_observation_id: ObservationId.parse(`obs-${i}`),
       fr_document_number: rnd() < 0.95 ? docNum(i) : null,
       // Dense: a few dockets shared by many candidates (stresses the docket bases). Sparse: production's
       // shape (2026-11-18: 8,415 candidates, the largest docket has 42 docs, ~1,100 amendment pairs share one).

@@ -14,10 +14,11 @@ import {
   type ObservationCandidate,
 } from "../sources/observation-candidate.js";
 import type { OcdId } from "@yokel/contracts";
+import type { ObservationId } from "@yokel/contracts";
 
 export interface IngestResult {
   inserted: boolean;
-  observationId: string | null;
+  observationId: ObservationId | null;
   ocdId: OcdId;
 }
 
@@ -102,7 +103,7 @@ export async function ingestObservationWithin(
 
   // Insert the row and its primary target atomically (the caller's transaction) — a row without its
   // target would be a half-written observation the M:N fan-out can't see.
-  const [row] = await tx<{ observation_id: string }[]>`
+  const [row] = await tx<{ observation_id: ObservationId }[]>`
     insert into observations
       (ocd_id, source, fr_document_number, regs_document_id, regs_object_id,
        payload_hash, fetched_at, parser_version, raw_dates_text,

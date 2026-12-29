@@ -16,7 +16,12 @@
  *
  * Reference: Regs.gov field table in docs/architecture/docketclock.md; api key passed as X-Api-Key.
  */
-import { makeOcdId, type ObservationSource } from "@yokel/contracts";
+import {
+  FrDocumentNumber,
+  makeOcdId,
+  RegsDocumentId,
+  type ObservationSource,
+} from "@yokel/contracts";
 import { fetchJsonWithRetry, type FetchOpts } from "./http.js";
 import { payloadHash } from "./payload.js";
 import { noticeFlags, type NoticeFlags } from "./notice-flags.js";
@@ -99,7 +104,7 @@ export function easternCursorLowerBound(
 }
 
 export interface RegsListItem {
-  documentId: string;
+  documentId: RegsDocumentId;
   lastModifiedDate: string | null;
 }
 
@@ -179,7 +184,7 @@ export async function listChangedDocuments(
   const items: RegsListItem[] = (raw.data ?? [])
     .filter((d): d is NonNullable<typeof d> => !!d && !!d.id)
     .map((d) => ({
-      documentId: d.id as string,
+      documentId: RegsDocumentId.parse(d.id),
       lastModifiedDate: d.attributes?.lastModifiedDate ?? null,
     }));
   return dedupeByDocumentId(items);
@@ -187,7 +192,7 @@ export async function listChangedDocuments(
 
 /** GET a single Regs.gov document (detail) as JSON. A 404 for an unknown documentId fails fast. */
 export async function fetchRegsDocument(
-  documentId: string,
+  documentId: RegsDocumentId,
   opts: RegsFetchOpts = {},
 ): Promise<unknown> {
   if (!documentId) throw new Error("fetchRegsDocument requires a document id");
@@ -238,14 +243,14 @@ const EMBEDDED_FR_DOC_NUM =
  * Rule: keep an OCD-safe value as-is; otherwise trim; otherwise take the FIRST embedded FR document
  * number; otherwise treat it as absent (null) so the observation falls back to regs:{objectId}.
  */
-export function normalizeFrDocNum(v: unknown): string | null {
+export function normalizeFrDocNum(v: unknown): FrDocumentNumber | null {
   const s = str(v);
   if (s === null) return null;
-  if (OCD_SAFE_FR_DOC_NUM.test(s)) return s;
+  if (OCD_SAFE_FR_DOC_NUM.test(s)) return FrDocumentNumber.parse(s);
   const trimmed = s.trim();
-  if (OCD_SAFE_FR_DOC_NUM.test(trimmed)) return trimmed;
+  if (OCD_SAFE_FR_DOC_NUM.test(trimmed)) return FrDocumentNumber.parse(trimmed);
   const m = EMBEDDED_FR_DOC_NUM.exec(trimmed);
-  return m ? m[1]! : null;
+  return m ? FrDocumentNumber.parse(m[1]) : null;
 }
 
 /**
@@ -311,7 +316,7 @@ export function parseRegsObservation(raw: unknown): ObservationCandidate {
     }),
     source: SOURCE,
     fr_document_number: frDocNum,
-    regs_document_id: regsDocumentId,
+    regs_document_id: RegsDocumentId.parse(regsDocumentId),
     regs_object_id: regsObjectId,
     payload_hash: payloadHash(raw),
     fetched_at: new Date().toISOString(),

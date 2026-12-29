@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "../src/db/client.js";
+import type { FrDocumentNumber, RegsDocumentId } from "@yokel/contracts";
 
 const envPath = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(envPath)) process.loadEnvFile(envPath);
@@ -37,8 +38,8 @@ const OUT_PATH: string =
 
 interface WindowExportRow {
   ocd_id: OcdId;
-  fr_document_number: string | null;
-  regs_document_id: string | null;
+  fr_document_number: FrDocumentNumber | null;
+  regs_document_id: RegsDocumentId | null;
   docket_id: string[];
   window_type: string;
   resolved_close_utc: Date | null;

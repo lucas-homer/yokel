@@ -10,6 +10,7 @@
  *
  * Run: pnpm --filter @yokel/docketclock test
  */
+import { FrDocumentNumber } from "@yokel/contracts";
 import { fetchFrDocument } from "../src/sources/federal-register.js";
 
 let failures = 0;
@@ -61,7 +62,7 @@ try {
     const f = stubFetch([() => new Response("not found", { status: 404 })]);
     await rejects(
       "404 throws immediately",
-      () => fetchFrDocument("nope", { retries: 4 }),
+      () => fetchFrDocument(FrDocumentNumber.parse("nope"), { retries: 4 }),
       /404/,
     );
     assert(
@@ -76,7 +77,7 @@ try {
     const f = stubFetch([() => new Response("bad", { status: 422 })]);
     await rejects(
       "422 throws immediately",
-      () => fetchFrDocument("bad", { retries: 4 }),
+      () => fetchFrDocument(FrDocumentNumber.parse("bad"), { retries: 4 }),
       /422/,
     );
     assert(
@@ -92,7 +93,9 @@ try {
       () => new Response("boom", { status: 503 }),
       () => okJson({ document_number: "2025-02910" }),
     ]);
-    const body = (await fetchFrDocument("2025-02910", { retries: 4 })) as {
+    const body = (await fetchFrDocument(FrDocumentNumber.parse("2025-02910"), {
+      retries: 4,
+    })) as {
       document_number: string;
     };
     assert(
@@ -115,7 +118,9 @@ try {
       },
       () => okJson({ document_number: "abc" }),
     ]);
-    const body = (await fetchFrDocument("abc", { retries: 4 })) as {
+    const body = (await fetchFrDocument(FrDocumentNumber.parse("abc"), {
+      retries: 4,
+    })) as {
       document_number: string;
     };
     assert(
@@ -135,7 +140,7 @@ try {
     const f = stubFetch([() => new Response("down", { status: 500 })]);
     await rejects(
       "persistent 500 throws after exhausting retries",
-      () => fetchFrDocument("down", { retries: 1 }),
+      () => fetchFrDocument(FrDocumentNumber.parse("down"), { retries: 1 }),
       /500/,
     );
     assert(

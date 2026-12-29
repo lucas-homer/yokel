@@ -37,9 +37,10 @@
  * PURE + deterministic: no clock, no SQL. run.ts assembles the inputs.
  */
 import type { AccuracyBasis } from "@yokel/contracts";
+import type { ObservationId } from "@yokel/contracts";
 
 export interface PostCloseObservation {
-  observation_id: string;
+  observation_id: ObservationId;
   fetched_at: string; // UTC ISO, strictly after the published close (caller filters)
   is_extension: boolean;
   is_correction: boolean;
@@ -63,7 +64,7 @@ export interface VerdictInput {
 export interface Verdict {
   was_correct: boolean | null;
   basis: AccuracyBasis;
-  contradicting_observation_ids: string[];
+  contradicting_observation_ids: ObservationId[];
 }
 
 /** Millisecond-equality of two instants carried as ISO strings (offset/Z spelling must not matter). */
@@ -99,7 +100,7 @@ export function computeVerdict(input: VerdictInput): Verdict {
     (input.currentStatus === "reopened" ||
       input.observationsSinceClose.some((o) => o.is_reopening));
 
-  const contradicting = new Set<string>();
+  const contradicting = new Set<ObservationId>();
   for (const o of input.observationsSinceClose) {
     // Rule 1 — revealed withdrawal.
     if (o.is_withdrawal) contradicting.add(o.observation_id);

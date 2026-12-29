@@ -5,6 +5,7 @@
  *
  * Run:  pnpm --filter @yokel/docketclock smoke:fr
  */
+import { FrDocumentNumber } from "@yokel/contracts";
 import { fetchFrDocument, parseFrObservation } from "./federal-register.js";
 
 function todayEastern(): string {
@@ -43,7 +44,7 @@ async function pickOpenDocumentNumber(): Promise<string> {
 
 async function main(): Promise<void> {
   const docNum = await pickOpenDocumentNumber();
-  const raw = await fetchFrDocument(docNum);
+  const raw = await fetchFrDocument(FrDocumentNumber.parse(docNum));
   const candidate = parseFrObservation(raw);
 
   // Print everything except the (large) raw payload, plus a one-line raw-size note.
