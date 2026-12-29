@@ -66,7 +66,9 @@ function assert(name: string, cond: boolean, detail = ""): void {
   if (!cond) failures++;
 }
 
-const res = spawnSync("pnpm", ["exec", "tsx", SELF, "--worker"], {
+// node itself + the tsx loader, not the tsx bin: the bin shim breaks when node_modules is a symlink (as in a
+// StrykerJS sandbox).
+const res = spawnSync(process.execPath, ["--import", "tsx", SELF, "--worker"], {
   cwd: fileURLToPath(new URL("..", import.meta.url)),
   env: process.env,
   encoding: "utf8",

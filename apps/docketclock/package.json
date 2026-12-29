@@ -24,7 +24,8 @@
     "eval:models": "tsx scripts/eval-models.ts",
     "bench:export": "tsx scripts/bench-export.ts",
     "bench:run": "tsx scripts/bench-run.ts",
-    "bench:grade": "tsx scripts/bench-grade.ts"
+    "bench:grade": "tsx scripts/bench-grade.ts",
+    "mutate": "stryker run"
   },
   "dependencies": {
     "@fastify/swagger": "^9.7.0",
@@ -39,6 +40,8 @@
     "zod": "^3.23.0"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.3.0",
+    "@stryker-mutator/tap-runner": "10.3.0",
     "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"

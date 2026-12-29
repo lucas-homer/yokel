@@ -1,0 +1,122 @@
+name: Mutation testing
+
+# StrykerJS on DocketClock's pure core (docs/plans/quality-ladder.md, rung 6). It breaks the code on purpose,
+# one small change ("mutant") at a time, and checks that some test fails. A mutant that survives is a change
+# the tests can't see.
+#
+# - Nightly (and on demand): the whole core, about 2 hours.
+# - Pull requests: only the changed lines of core files, so the run takes minutes. A PR that changes the
+#   mutation setup itself re-runs the whole core.
+#
+# No pass/fail threshold yet: the plan is to set the bar after the first full report. The HTML report is
+# uploaded as an artifact on every run.
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 09:17 UTC, 1:17 AM Pacific
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/docketclock/src/reconcile/**"
+      - "apps/docketclock/src/rulebox/**"
+      - "apps/docketclock/test/**"
+      - "apps/docketclock/stryker.config.json"
+      - "apps/docketclock/scripts/mutation-scope.ts"
+      - ".github/workflows/mutation.yml"
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: docketclock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Each Stryker worker gets its own database derived from this one (test/support/stryker-worker-db.ts).
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/docketclock_test
+    defaults:
+      run:
+        working-directory: apps/docketclock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the PR scope diffs against the base branch
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Decide what to mutate
+        id: scope
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            scope=$(node --import tsx scripts/mutation-scope.ts "origin/${{ github.base_ref }}")
+          else
+            scope=full
+          fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "Mutation scope: $scope"
+
+      # The incremental file lets a run skip mutants whose code and tests are unchanged since the last run.
+      - name: Restore the last incremental result
+        if: steps.scope.outputs.scope != 'none'
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/docketclock/reports/stryker-incremental.json
+          key: stryker-incremental-${{ github.run_id }}
+          restore-keys: stryker-incremental-
+
+      - name: Run StrykerJS
+        if: steps.scope.outputs.scope != 'none'
+        run: |
+          if [ "${{ steps.scope.outputs.scope }}" = "full" ]; then
+            npx stryker run
+          else
+            npx stryker run --mutate "${{ steps.scope.outputs.scope }}"
+          fi
+
+      - name: Save the incremental result
+        if: steps.scope.outputs.scope == 'full' && github.event_name != 'pull_request' && always()
+        uses: actions/cache/save@v4
+        with:
+          path: apps/docketclock/reports/stryker-incremental.json
+          key: stryker-incremental-${{ github.run_id }}
+
+      - name: Summarize
+        if: steps.scope.outputs.scope != 'none' && always()
+        run: |
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("reports/mutation/mutation.json", "utf8"));
+            const rows = Object.entries(r.files).map(([f, v]) => {
+              const n = (s) => v.mutants.filter((m) => m.status === s).length;
+              const killed = n("Killed") + n("Timeout"), survived = n("Survived"), nocov = n("NoCoverage");
+              const score = killed + survived + nocov ? (100 * killed / (killed + survived + nocov)).toFixed(1) : "-";
+              return `| ${f} | ${score}% | ${killed} | ${survived} | ${nocov} |`;
+            });
+            console.log(["| File | Score | Killed | Survived | No coverage |", "|---|---|---|---|---|", ...rows].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: steps.scope.outputs.scope != 'none' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: apps/docketclock/reports/mutation/
+          retention-days: 30

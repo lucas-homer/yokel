@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": ["@stryker-mutator/tap-runner"],
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": ["test/**/*.test.ts", "!test/review-cli-args.test.ts"],
+    "nodeArgs": [
+      "--import",
+      "tsx",
+      "--import",
+      "./test/support/stryker-worker-db.ts",
+      "--import",
+      "./test/support/stryker-tap-exit.ts",
+      "--test-reporter=tap",
+      "-r",
+      "{{hookFile}}",
+      "{{testFile}}"
+    ]
+  },
+  "mutate": [
+    "src/reconcile/reconcile.ts",
+    "src/reconcile/extract.ts",
+    "src/reconcile/eastern-date.ts",
+    "src/reconcile/amendment.ts",
+    "src/rulebox/*.ts"
+  ],
+  "coverageAnalysis": "perTest",
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "reporters": ["clear-text", "html", "json", "progress"],
+  "htmlReporter": {
+    "fileName": "reports/mutation/index.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "thresholds": {
+    "high": 90,
+    "low": 70,
+    "break": 70
+  },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": "always",
+  "timeoutMS": 30000
+}

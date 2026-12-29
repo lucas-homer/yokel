@@ -24,7 +24,7 @@ not a line in AGENTS.md.** A rule in prose is read sometimes; a failing check is
 | 3   | Typed errors   | Unhandled expected failures; catch-alls                   | Effect 4 at the HTTP and DB edges (12 files); about 60 plain `catch` blocks elsewhere                                                       | Upgrade to TypeScript 7 + `@effect/tsgo`, then turn on its strict lint preset                                                                                                                        |
 | 4   | Lint           | Code that type-checks but misuses the language or library | **Now:** oxlint with type-aware rules, about 1.7 s, in `pnpm lint` and CI                                                                   | Ratchet `no-unsafe-type-assertion` (off; 43 in `src/`)                                                                                                                                               |
 | 5   | Tests          | Wrong behaviour for the inputs you wrote down             | **Now:** every `test/**/*.test.ts` runs under `node --test`, one at a time; a failure no longer hides later suites                          | Add coverage; require a new test to fail on the old code first                                                                                                                                       |
-| 6   | Mutants        | Tests that pass when the code is broken on purpose        | None                                                                                                                                        | StrykerJS on the pure core, nightly                                                                                                                                                                  |
+| 6   | Mutants        | Tests that pass when the code is broken on purpose        | **Now:** StrykerJS on the pure core: nightly in full, and on each PR for the changed lines only (`.github/workflows/mutation.yml`)          | StrykerJS on the pure core, nightly                                                                                                                                                                  |
 | 7   | Properties     | Violated invariants across generated inputs               | None (order-independence is tested by hand)                                                                                                 | `fast-check` on Eastern-date conversion and reconcile invariants                                                                                                                                     |
 | 8   | Attacks        | Chosen inputs that break a documented rule                | Strong: `*-adversary*.test.ts`, the adversary agent                                                                                         | Keep the norm: each adversary claim lands as a failing test first                                                                                                                                    |
 | 9   | Evals          | Agent work that looks done but isn't                      | `eval:chain`, `eval:models`, bench, held-out review                                                                                         | Keep the held-out tests away from the agent being judged                                                                                                                                             |
@@ -151,9 +151,21 @@ reason. These are the ideas worth copying, by rung.
    fails `pnpm typecheck`. **Observation ids and FR / Regs document ids done** (contracts 0.12.2):
    `ObservationId`, `FrDocumentNumber` and `RegsDocumentId` are branded with no format rule. The FR and
    Regulations.gov adapters parse them where a payload enters, and the type test covers swaps between them.
-2. **Mutation testing** (rung 6). StrykerJS, incremental on each PR and full nightly, on the pure core:
-   `reconcile/reconcile.ts`, `reconcile/extract.ts`, `reconcile/eastern-date.ts`, the amendment parser and `rulebox/`. Report the
-   surviving mutants; set the bar after the first run, not before.
+2. **Mutation testing** (rung 6). **Set up:** StrykerJS runs on the pure core (`reconcile/reconcile.ts`,
+   `reconcile/extract.ts`, `reconcile/eastern-date.ts`, `reconcile/amendment.ts`, `rulebox/`, 1,838 mutants)
+   with every test file, database suites included: each Stryker worker gets its own database
+   (`test/support/stryker-worker-db.ts`), and script-style suites report their exit code as TAP
+   (`test/support/stryker-tap-exit.ts`). `.github/workflows/mutation.yml` runs the whole core nightly, and
+   on each PR only the changed lines of core files (`scripts/mutation-scope.ts`); a PR that changes the
+   mutation setup re-runs everything. Locally: `pnpm --filter @yokel/docketclock mutate` with a
+   `DATABASE_URL` from `pnpm db:test`. Baseline (2026-12-29, 30 s timeout): 71.9%
+   overall (rulebox 100%, `reconcile.ts` 83.5%, `eastern-date.ts` 82.2%, `extract.ts` 75.9%,
+   `amendment.ts` 62.2%; 479 survived, 37 uncovered, 4 real hangs). The bar is a 70% floor
+   (`thresholds.break`): the nightly run fails below it, and so does a PR whose changed lines score
+   below it. Raise the floor as tests close the gaps the report shows (FR close-date plausibility at
+   publication day, the `regsCloseToUtc` offset/rollover guard, the correction and extension phrase
+   lists). Keep `timeoutMS` at 30 s: with Stryker's 5 s default, the same commit scored 75.6% and 82.9%
+   on two runs, because a busy runner turns survivors into timeouts, which Stryker scores as caught.
 3. **Property tests** (rung 7). `fast-check`: Eastern-date conversion round-trips across DST edges;
    `reconcile` is independent of observation order; confidence is never `high` when the sources disagree;
    a pinned close always wins while honored.
