@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 5 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01).
+confirmed. Adjudicated so far: 6 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02).
 
 ## Files
 
