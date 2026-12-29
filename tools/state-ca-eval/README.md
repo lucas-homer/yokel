@@ -20,10 +20,10 @@ Runs are kept under `docs/research/state-coverage-plan/census/ca/runs/`.
 
 ## Results on the dev set (84 scored records)
 
-| Arm | Correct | Abstain | Wrong | Cost | Close time | Hearing status | Hearing dates |
-|---|---|---|---|---|---|---|---|
-| regex v1 | 65 (77%) | 9 | 10 (12%) | 59 | 58/65 | 67/83 | 11/31 |
-| regex v2 | 77 (92%) | 5 | 2 (2%) | 15 | 71/77 | 69/83 | 14/31 |
+| Arm      | Correct  | Abstain | Wrong    | Cost | Close time | Hearing status | Hearing dates |
+| -------- | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
+| regex v1 | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
+| regex v2 | 77 (92%) | 5       | 2 (2%)   | 15   | 71/77      | 69/83          | 14/31         |
 
 v2 is v1 with segmentation moved to the shared step and fixed (columns, wrapped headings, page
 headers), and with cue-then-date matching in place of "latest date in the sentence". That old rule
@@ -34,6 +34,7 @@ the hearing date.
 worse on the sealed set.
 
 What v2 still gets wrong:
+
 - Both wrong closes copy a printed date that is itself wrong (39-Z 1274 SAB, 49-Z 1604 CTC). Each
   falls less than 45 days after publication, so a date check would catch them.
 - Of the 5 abstentions, 39-Z 1292 and 41-Z 1348 tie the close to a hearing date, and 42-Z 1388 has
