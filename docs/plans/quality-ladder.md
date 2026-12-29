@@ -163,7 +163,9 @@ reason. These are the ideas worth copying, by rung.
    `amendment.ts` 68.9%; 411 survived, 37 uncovered). The bar is a 75% floor (`thresholds.break`): the
    nightly run fails below it, and so does a PR whose changed lines score below it. Raise the floor as
    tests close the gaps the report shows (FR close-date plausibility at publication day, the
-   `regsCloseToUtc` offset/rollover guard, the correction and extension phrase lists).
+   `regsCloseToUtc` offset/rollover guard, the correction and extension phrase lists). `timeoutMS` is 30 s: with Stryker's 5 s default, the
+   same commit scored 75.6% on one run and 82.9% on a slower one, because 136 survivors counted as
+   timeouts (which Stryker scores as caught) when the runner was busy.
 3. **Property tests** (rung 7). `fast-check`: Eastern-date conversion round-trips across DST edges;
    `reconcile` is independent of observation order; confidence is never `high` when the sources disagree;
    a pinned close always wins while honored.
