@@ -15,7 +15,8 @@
     "lint:fix": "oxlint --type-aware --fix apps packages infra && prettier --write .",
     "check:file": "node .claude/hooks/check-file.mjs",
     "db:test": "node tools/test-db/test-db.mjs",
-    "test:db": "node tools/test-db/test-db.mjs run"
+    "test:db": "node tools/test-db/test-db.mjs run",
+    "mutate:changed": "node tools/test-db/test-db.mjs mutate"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -4,38 +4,34 @@ name: Mutation testing
 # one small change ("mutant") at a time, and checks that some test fails. A mutant that survives is a change
 # the tests can't see.
 #
-# - Pull requests: only the changed lines of core files, so the run takes minutes. Each line where no test
-#   catches a change gets a warning in the PR's "Files changed" tab. A PR that changes the mutation setup
-#   itself re-runs the whole core instead, without the warnings.
-# - Weekly (and on demand): the whole core, about 2 hours.
+# - `mutants`, on every pull request: the gate. It tests only the changed lines of core files, so it takes
+#   minutes, and fails if any change goes uncaught, with an error on the line. Run the same check locally with
+#   `pnpm mutate:changed`. It has no path filter, so it always reports and can be a required check.
+# - `full`, weekly, on demand, and on a PR that changes the mutation setup: the whole core, about 2 hours.
+#   Fails below `thresholds.break` in stryker.config.json.
 #
-# Either run fails below `thresholds.break` in stryker.config.json. The HTML report is uploaded as an
-# artifact on every run. Runs never reuse earlier results (Stryker's incremental mode): a reused report adds
-# the whole core's old results to a PR's score, and misses changes in fixtures and unmutated source files.
+# Neither job reuses earlier results (Stryker's incremental mode), which misses changes in fixtures and in
+# source files that aren't mutated.
 
 on:
   schedule:
     - cron: "17 9 * * 1" # Mondays 09:17 UTC, 1:17 AM PST
   workflow_dispatch:
   pull_request:
-    paths:
-      - "apps/docketclock/src/reconcile/**"
-      - "apps/docketclock/src/rulebox/**"
-      - "apps/docketclock/test/**"
-      - "apps/docketclock/stryker.config.json"
-      - "apps/docketclock/scripts/mutation-scope.ts"
-      - ".github/workflows/mutation.yml"
 
 concurrency:
   group: mutation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  stryker:
+  mutants:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 180
+    outputs:
+      setup_changed: ${{ steps.gate.outputs.setup_changed }}
     services:
-      postgres:
+      postgres: &postgres
         image: postgres:18
         env:
           POSTGRES_USER: postgres
@@ -49,53 +45,56 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      # Each Stryker worker gets its own database derived from this one (test/support/stryker-worker-db.ts).
+      &env # Each Stryker worker gets its own database derived from this one (test/support/stryker-worker-db.ts).
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/docketclock_test
-    defaults:
-      run:
-        working-directory: apps/docketclock
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # the PR scope diffs against the base branch
+          fetch-depth: 0 # the gate diffs against the base branch
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-
-      - name: Decide what to mutate
-        id: scope
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            scope=$(node --import tsx scripts/mutation-scope.ts "origin/${{ github.base_ref }}")
-          else
-            scope=full
-          fi
-          echo "scope=$scope" >> "$GITHUB_OUTPUT"
-          echo "Mutation scope: $scope"
-
-      - name: Run StrykerJS
-        if: steps.scope.outputs.scope != 'none'
-        run: |
-          if [ "${{ steps.scope.outputs.scope }}" = "full" ]; then
-            npx stryker run
-          else
-            npx stryker run --mutate "${{ steps.scope.outputs.scope }}"
-          fi
-
-      - name: Summarize and add notes to the PR
-        if: steps.scope.outputs.scope != 'none' && always()
-        run: |
-          if [ "${{ steps.scope.outputs.scope }}" = "full" ]; then
-            node --import tsx scripts/mutation-report.ts
-          else
-            node --import tsx scripts/mutation-report.ts --notes
-          fi
-
+      - name: Fail on any change the tests miss
+        id: gate
+        working-directory: apps/docketclock
+        run: node --import tsx scripts/mutation-gate.ts "origin/${{ github.base_ref }}"
       - name: Upload the report
-        if: steps.scope.outputs.scope != 'none' && always()
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report-changed-lines
+          path: apps/docketclock/reports/mutation/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  full:
+    needs: mutants
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.mutants.outputs.setup_changed == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    services:
+      postgres: *postgres
+    env: *env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run StrykerJS on the whole core
+        working-directory: apps/docketclock
+        run: npx stryker run
+      - name: Summarize
+        if: always()
+        working-directory: apps/docketclock
+        run: node --import tsx scripts/mutation-report.ts
+      - name: Upload the report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mutation-report

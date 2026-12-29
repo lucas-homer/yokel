@@ -25,7 +25,8 @@
     "bench:export": "tsx scripts/bench-export.ts",
     "bench:run": "tsx scripts/bench-run.ts",
     "bench:grade": "tsx scripts/bench-grade.ts",
-    "mutate": "stryker run"
+    "mutate": "stryker run",
+    "mutate:changed": "node --import tsx scripts/mutation-gate.ts"
   },
   "dependencies": {
     "@fastify/swagger": "^9.7.0",

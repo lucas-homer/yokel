@@ -69,6 +69,11 @@ Full designs: `docs/architecture/docketclock.md` and `docs/architecture/watershe
 - **Database tests on Postgres 18.** `pnpm db:test` starts a throwaway Postgres 18 from npm packages pinned
   in the lockfile (no Docker or Homebrew) and prints its `DATABASE_URL`; `pnpm test:db` starts it and runs
   the DocketClock suite against it. CI runs the same major version, so a test passing locally passes there.
+- **Mutation gate.** CI breaks each core line a PR changes (`mutate` in `apps/docketclock/stryker.config.json`)
+  in small ways, and fails if no test notices. Before pushing a change to those files, run
+  `pnpm mutate:changed`, the same check, which takes a few minutes. Fix a finding by adding a test that fails
+  on the change. Only when the change makes no difference to behaviour, write
+  `// Stryker disable next-line <Mutator>: <reason>` above the line; CI shows every exception on the PR.
 - ADRs use the lightweight format in `docs/decisions/0001-record-architecture-decisions.md`.
 
 ## Naming

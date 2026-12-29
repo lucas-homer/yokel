@@ -10,6 +10,7 @@
  *   pnpm db:test url      print the DATABASE_URL
  *   pnpm db:test stop     stop it (the data stays in .pgdata/; delete that folder to start clean)
  *   pnpm test:db          start it, then run the DocketClock test suite against it
+ *   pnpm mutate:changed   start it, then run the mutation gate on the lines this branch changes
  *
  * The database suites drop and recreate the public schema, so this server holds nothing worth keeping.
  */
@@ -56,14 +57,15 @@ if (cmd === "url") {
 } else if (cmd === "stop") {
   if (running()) run(bin.pg_ctl, ["-D", DATA, "-m", "fast", "stop"]);
   console.log("Postgres 18 test server stopped.");
-} else if (cmd === "start" || cmd === "run") {
+} else if (cmd === "start" || cmd === "run" || cmd === "mutate") {
   start();
   if (cmd === "start") {
     console.log(`Postgres ${MAJOR} test server is up.\nDATABASE_URL=${URL}`);
   } else {
+    const script = cmd === "run" ? "test" : "mutate:changed";
     const r = spawnSync(
       "pnpm",
-      ["--filter", "@yokel/docketclock", "test", ...process.argv.slice(3)],
+      ["--filter", "@yokel/docketclock", script, ...process.argv.slice(3)],
       {
         cwd: ROOT,
         stdio: "inherit",
@@ -73,7 +75,7 @@ if (cmd === "url") {
     process.exit(r.status ?? 1);
   }
 } else {
-  fail(`unknown command "${cmd}" (use start, url, stop or run)`);
+  fail(`unknown command "${cmd}" (use start, url, stop, run or mutate)`);
 }
 
 function start() {
