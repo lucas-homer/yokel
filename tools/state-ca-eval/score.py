@@ -19,6 +19,12 @@ WRONG_COST, ABSTAIN_COST = 5, 1
 CONFLICT_FLAGS = {"year_typo_in_close", "register_text_conflicts_agency_notice", "weekday_date_mismatch"}
 
 
+def norm_time(t):
+    """Same cut-off, different spelling: "before 12:00" is 12:00, and midnight is end of day."""
+    t = re.sub(r"^before ", "", t) if t else t
+    return "end of day" if t == "24:00" else t
+
+
 def load(p):
     return [json.loads(l) for l in open(p) if l.strip()]
 
@@ -59,7 +65,7 @@ def main(gold_p, pred_p, detail=False):
         out[res] += 1
         if res == "correct" and p:
             out["time_checked"] += 1
-            out["time_ok"] += (p.get("close_time") == gc.get("close_time"))
+            out["time_ok"] += (norm_time(p.get("close_time")) == norm_time(gc.get("close_time")))
         gh = (g.get("hearing") or {}).get("status")
         ph = (p or {}).get("hearing_status")
         if gh:

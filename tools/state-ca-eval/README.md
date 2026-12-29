@@ -20,10 +20,12 @@ Runs are kept under `docs/research/state-coverage-plan/census/ca/runs/`.
 
 ## Results on the dev set (84 scored records)
 
-| Arm      | Correct  | Abstain | Wrong    | Cost | Close time | Hearing status | Hearing dates |
-| -------- | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
-| regex v1 | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
-| regex v2 | 77 (92%) | 5       | 2 (2%)   | 15   | 71/77      | 69/83          | 14/31         |
+| Arm                | Correct  | Abstain | Wrong    | Cost | Close time | Hearing status | Hearing dates |
+| ------------------ | -------- | ------- | -------- | ---- | ---------- | -------------- | ------------- |
+| regex v1           | 65 (77%) | 9       | 10 (12%) | 59   | 58/65      | 67/83          | 11/31         |
+| regex v2           | 77 (92%) | 5       | 2 (2%)   | 15   | 73/77      | 69/83          | 14/31         |
+| Haiku 5.5 on text  | 82 (98%) | 1       | 1 (1%)   | 6    | 81/82      | 76/83          | 24/31         |
+| Sonnet 5.6 on text | 83 (99%) | 0       | 1 (1%)   | 5    | 82/83      | 81/83          | 27/31         |
 
 v2 is v1 with segmentation moved to the shared step and fixed (columns, wrapped headings, page
 headers), and with cue-then-date matching in place of "latest date in the sentence". That old rule
@@ -40,3 +42,20 @@ What v2 still gets wrong:
 - Of the 5 abstentions, 39-Z 1292 and 41-Z 1348 tie the close to a hearing date, and 42-Z 1388 has
   a stray comma ("November, 30, 2026").
 - Hearing dates are the weak spot: exactly right for 14 of 31 scheduled hearings.
+
+### Model arm (2026-12-29)
+
+One run per model over 99 segments, no failures. CLI-reported cost: Haiku $0.17, Sonnet $3.17.
+
+- The one wrong close, for both, is 39-Z 1274 (SAB), where the register prints October 19 and the
+  agency's own notice says November 9. Sonnet noted that October 19 is only 24 days out but still
+  returned it. Both models corrected the CTC year typo (49-Z 1604).
+- Three scheduled hearings missed by both models (40-Z 1310, 44-Z 1434, 47-Z 1595) are not
+  extraction errors: the hearing paragraph was in the neighbouring segment. When two notices share
+  a page, each is set in its own pair of columns, and reading whole columns puts part of one
+  notice into the other. This is a known fault in `segment.py`, and it limits every arm.
+- Haiku also returned no hearing for the three FPPC notices worded "on or after November 19".
+- The prompt was written after the dev labels were known, so these are development scores too.
+
+The scorer treats "before 12:00" as 12:00 and 24:00 as "end of day" for every arm. That was changed
+after the model run, when both models lost points only for spelling the same time differently.
