@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 3 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05).
+confirmed. Adjudicated so far: 4 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04).
 
 ## Files
 
@@ -56,8 +56,10 @@ once or twice, and once "Pacific Standard Time (PST)".
   exactly 45. For CARB (published October 30), the 14th is exactly day 45; Thursday the 10th would
   be day 41, below the floor; Thursday the 17th would be day 48, legal but unusual. A Draft EIA
   review in the same notice also ends December 14. So gold keeps the date and flags the weekday.
-  The floor is evidence, not proof (the SAB close below is short of it), so where the count and the
-  text still disagree, gold is `conflicting`.
+  The floor is evidence, not proof, so where the count and the text still disagree, gold is
+  `conflicting`. A second official source (the agency's own posted notice) can overrule the
+  register; gold then takes that source's date and cites it, and `conflicting` is an acceptable
+  answer for an extractor that sees only the register.
 - **Lifecycle notices:** a correction of a close from December 11, 2027 to December 11, 2026
   (39-Z); an extension from November 2 to November 5 that also adds a hearing (44-Z, DPR); partial
   and full decisions not to proceed.
@@ -66,7 +68,8 @@ once or twice, and once "Pacific Standard Time (PST)".
 - **Deadline shape:** closes before noon (Fish and Game), at midnight, "end of day", "47 days
   after publication", in parentheses, split across a page break, different for mail and email,
   or extended to "the conclusion of the public hearing, if requested". Six hearings fall after
-  the comment close, and one SAB close (October 19) is below the 45-day minimum.
+  the comment close, and one SAB close is printed as October 19, below the 45-day minimum; the agency's own posted
+  notice says November 9, so gold uses November 9.
 - **Multi-session hearings:** a county-by-county hearing table (45-Z, OSFM; not itemized in v0)
   and Fish and Game's two-meeting pattern.
 
