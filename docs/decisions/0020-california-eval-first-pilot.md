@@ -38,6 +38,16 @@ eval-driven extractor.
 - **Extraction arms compared on the development set:** a non-model baseline (rules and regex over
   native text), a model over native text, and a vision model over page images. The scoring weights a
   wrong end date as the costliest error; a missing or `unknown` date costs less than a wrong one.
+- **Second-source verify step (Lucas, 2026-12-29), planned after the regex baseline.** It runs only
+  on notices whose dates fail a sanity check: a close under 45 days after publication (Gov. Code
+  11346.4(a)), a weekday that does not match its date, a year before publication, or a hearing
+  after the close. It finds the agency's own posted notice, which 11346.4(a)(6) requires on the
+  agency's website, and reconciles the two. Both stay as conflicting asserted facts, and the
+  resolution records which source won and why, as federal dates already do. Extraction alone and
+  extraction plus verify are scored separately; the verify step is also scored on whether it ever
+  picks the wrong source. In the dev set about 4 of 79 proposed actions trip a check, and one (SAB,
+  Z2026-0915-04, register October 19, agency notice November 9) was settled this way, so the
+  sealed set is what measures it.
 - **Census completeness for California** comes from the monthly contents pages plus the issue
   PDFs, cross-checked as the plan's Phase 1 manifest requires.
 
