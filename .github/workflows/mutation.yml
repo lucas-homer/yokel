@@ -4,16 +4,18 @@ name: Mutation testing
 # one small change ("mutant") at a time, and checks that some test fails. A mutant that survives is a change
 # the tests can't see.
 #
-# - Nightly (and on demand): the whole core, about 2 hours.
-# - Pull requests: only the changed lines of core files, so the run takes minutes. A PR that changes the
-#   mutation setup itself re-runs the whole core.
+# - Pull requests: only the changed lines of core files, so the run takes minutes. Each line where no test
+#   catches a change gets a warning in the PR's "Files changed" tab. A PR that changes the mutation setup
+#   itself re-runs the whole core instead, without the warnings.
+# - Weekly (and on demand): the whole core, about 2 hours.
 #
-# No pass/fail threshold yet: the plan is to set the bar after the first full report. The HTML report is
-# uploaded as an artifact on every run.
+# Either run fails below `thresholds.break` in stryker.config.json. The HTML report is uploaded as an
+# artifact on every run. Runs never reuse earlier results (Stryker's incremental mode): a reused report adds
+# the whole core's old results to a PR's score, and misses changes in fixtures and unmutated source files.
 
 on:
   schedule:
-    - cron: "17 9 * * *" # 09:17 UTC, 1:17 AM Pacific
+    - cron: "17 9 * * 1" # Mondays 09:17 UTC, 1:17 AM PST
   workflow_dispatch:
   pull_request:
     paths:
@@ -74,15 +76,6 @@ jobs:
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
           echo "Mutation scope: $scope"
 
-      # The incremental file lets a run skip mutants whose code and tests are unchanged since the last run.
-      - name: Restore the last incremental result
-        if: steps.scope.outputs.scope != 'none'
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/docketclock/reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.run_id }}
-          restore-keys: stryker-incremental-
-
       - name: Run StrykerJS
         if: steps.scope.outputs.scope != 'none'
         run: |
@@ -92,26 +85,14 @@ jobs:
             npx stryker run --mutate "${{ steps.scope.outputs.scope }}"
           fi
 
-      - name: Save the incremental result
-        if: steps.scope.outputs.scope == 'full' && github.event_name != 'pull_request' && always()
-        uses: actions/cache/save@v4
-        with:
-          path: apps/docketclock/reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.run_id }}
-
-      - name: Summarize
+      - name: Summarize and add notes to the PR
         if: steps.scope.outputs.scope != 'none' && always()
         run: |
-          node -e '
-            const r = JSON.parse(require("fs").readFileSync("reports/mutation/mutation.json", "utf8"));
-            const rows = Object.entries(r.files).map(([f, v]) => {
-              const n = (s) => v.mutants.filter((m) => m.status === s).length;
-              const killed = n("Killed") + n("Timeout"), survived = n("Survived"), nocov = n("NoCoverage");
-              const score = killed + survived + nocov ? (100 * killed / (killed + survived + nocov)).toFixed(1) : "-";
-              return `| ${f} | ${score}% | ${killed} | ${survived} | ${nocov} |`;
-            });
-            console.log(["| File | Score | Killed | Survived | No coverage |", "|---|---|---|---|---|", ...rows].join("\n"));
-          ' >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.scope.outputs.scope }}" = "full" ]; then
+            node --import tsx scripts/mutation-report.ts
+          else
+            node --import tsx scripts/mutation-report.ts --notes
+          fi
 
       - name: Upload the report
         if: steps.scope.outputs.scope != 'none' && always()

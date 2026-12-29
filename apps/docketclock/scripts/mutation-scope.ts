@@ -10,7 +10,7 @@
  *     e.g. `src/reconcile/extract.ts:40-52,src/reconcile/reconcile.ts:310-310`.
  *
  * Mutating only the changed lines keeps the per-PR run to minutes and points the author at the survivors
- * their change introduced; the nightly run covers the whole core.
+ * their change introduced; the weekly run covers the whole core.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
