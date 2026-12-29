@@ -80,7 +80,8 @@ def extract(text):
     text = re.sub(r"\s+", " ", text)
     pred = {"close": None, "close_time": None, "hearing_status": None, "hearing_dates": []}
     # Headline close: first sentence that talks about written comments and a deadline cue.
-    for sent in re.split(r"(?<=[.;])\s+", text):
+    # Split sentences, but not after "a.m."/"p.m." ("through 5:00 p.m. on January 20").
+    for sent in re.split(r"(?<![ap]\.m\.)(?<=[.;])\s+", text):
         if not re.search(r"comment", sent, re.I) or not CLOSE_CUES.search(sent):
             continue
         if re.search(r"hearing", sent, re.I) and not re.search(r"written|comment period", sent, re.I):
