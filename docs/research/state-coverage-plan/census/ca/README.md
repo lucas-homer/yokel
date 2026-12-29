@@ -55,8 +55,9 @@ The cross-check found every "Notice File Number" printed in the 12 issues in the
   15 days before close (agencies sometimes roll a weekend date forward, sometimes not).
 - Hearing sessions may carry `time_status: tentative`, a `time_window`, and `confirm_by` (the
   later source and date that fixes the time).
-- `hearing.status`: `scheduled` (with `sessions`), `on_request` (with the request rule or explicit
-  date) or `unverified`.
+- `hearing.status`: `scheduled` (with `sessions`) or `on_request` (with `request_rule`, plus
+  `request_by` when the notice prints a date or `request_by_derived` = close minus 15 days when it
+  states only the rule). No label is `unverified` any more.
 - `flags`: the hard cases below. `note`: why a label differs from the literal text, if it does.
 
 Times are California local time. No label converts them to UTC. The issues state "Pacific Time"
