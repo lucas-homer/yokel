@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 6 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02).
+confirmed. Adjudicated so far: 7 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02, Z2026-1002-05).
 
 ## Files
 
@@ -37,6 +37,15 @@ The cross-check found every "Notice File Number" printed in the 12 issues in the
 - `comment`: `start` and `close` (ISO dates), `close_time` (local wall time as printed, such as
   `17:00` or `end of day`), `close_condition` (such as "received or postmarked"), and the literal
   `wording` with its register `page`.
+- `comment.deadlines` (Lucas, 2026-12-29): one entry per way to get a comment into the record,
+  each with `channel`, `rule`, `date` and `time`. Rules are `received_by`, `postmarked_by` (mail),
+  `later_of_close_and_hearing_conclusion`, and `until_adjournment` for written statements handed
+  in at a hearing, which Gov. Code 11346.8(a) permits at any hearing held. Entries that exist only
+  if someone requests a hearing carry `applies_if: hearing_requested`. `close` stays the headline:
+  the remote written deadline, the earliest one an ordinary commenter must meet, because a late
+  headline is the costliest error. A later hearing channel is marked `later_than_headline`.
+  Extractors are scored on the headline; capturing the extra channels earns credit, missing them
+  costs less than a wrong headline.
 - `hearing.status`: `scheduled` (with `sessions`), `on_request` (with the request rule or explicit
   date) or `unverified`.
 - `flags`: the hard cases below. `note`: why a label differs from the literal text, if it does.
