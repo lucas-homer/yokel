@@ -8,7 +8,7 @@ sealed set (about 100 notices from another year) is separate and not yet built.
 **Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
 promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
-confirmed. Adjudicated so far: 7 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02, Z2026-1002-05).
+confirmed. Adjudicated so far: 8 of 110 (Z2026-1124-03, Z2026-1020-10, Z2026-1110-05, Z2026-0915-04, Z2026-1022-01, Z2026-1124-02, Z2026-1002-05, Z2026-1201-05).
 
 ## Files
 
@@ -40,12 +40,17 @@ The cross-check found every "Notice File Number" printed in the 12 issues in the
 - `comment.deadlines` (Lucas, 2026-12-29): one entry per way to get a comment into the record,
   each with `channel`, `rule`, `date` and `time`. Rules are `received_by`, `postmarked_by` (mail),
   `later_of_close_and_hearing_conclusion`, and `until_adjournment` for written statements handed
-  in at a hearing, which Gov. Code 11346.8(a) permits at any hearing held. Entries that exist only
+  in at a hearing. An at-hearing entry has `certainty: stated` when the notice itself says written
+  comments may be submitted at the hearing, and `certainty: may` when it is only inferred from
+  Gov. Code 11346.8(a) (Lucas: a hearing *may* accept written statements; an agency can say it
+  considers only comments received by the close, as CalSTRS does). Entries that exist only
   if someone requests a hearing carry `applies_if: hearing_requested`. `close` stays the headline:
   the remote written deadline, the earliest one an ordinary commenter must meet, because a late
   headline is the costliest error. A later hearing channel is marked `later_than_headline`.
   Extractors are scored on the headline; capturing the extra channels earns credit, missing them
   costs less than a wrong headline.
+- Hearing sessions may carry `time_status: tentative`, a `time_window`, and `confirm_by` (the
+  later source and date that fixes the time).
 - `hearing.status`: `scheduled` (with `sessions`), `on_request` (with the request rule or explicit
   date) or `unverified`.
 - `flags`: the hard cases below. `note`: why a label differs from the literal text, if it does.
