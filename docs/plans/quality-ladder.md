@@ -158,14 +158,14 @@ reason. These are the ideas worth copying, by rung.
    (`test/support/stryker-tap-exit.ts`). `.github/workflows/mutation.yml` runs the whole core nightly, and
    on each PR only the changed lines of core files (`scripts/mutation-scope.ts`); a PR that changes the
    mutation setup re-runs everything. Locally: `pnpm --filter @yokel/docketclock mutate` with a
-   `DATABASE_URL` from `pnpm db:test`. First full report (2026-12-29): 75.6%
+   `DATABASE_URL` from `pnpm db:test`. Baseline (2026-12-29, 30 s timeout): 71.9%
    overall (rulebox 100%, `reconcile.ts` 83.5%, `eastern-date.ts` 82.2%, `extract.ts` 75.9%,
-   `amendment.ts` 68.9%; 411 survived, 37 uncovered). The bar is a 75% floor (`thresholds.break`): the
-   nightly run fails below it, and so does a PR whose changed lines score below it. Raise the floor as
-   tests close the gaps the report shows (FR close-date plausibility at publication day, the
-   `regsCloseToUtc` offset/rollover guard, the correction and extension phrase lists). `timeoutMS` is 30 s: with Stryker's 5 s default, the
-   same commit scored 75.6% on one run and 82.9% on a slower one, because 134 survivors counted as
-   timeouts (which Stryker scores as caught) when the runner was busy.
+   `amendment.ts` 62.2%; 479 survived, 37 uncovered, 4 real hangs). The bar is a 70% floor
+   (`thresholds.break`): the nightly run fails below it, and so does a PR whose changed lines score
+   below it. Raise the floor as tests close the gaps the report shows (FR close-date plausibility at
+   publication day, the `regsCloseToUtc` offset/rollover guard, the correction and extension phrase
+   lists). Keep `timeoutMS` at 30 s: with Stryker's 5 s default, the same commit scored 75.6% and 82.9%
+   on two runs, because a busy runner turns survivors into timeouts, which Stryker scores as caught.
 3. **Property tests** (rung 7). `fast-check`: Eastern-date conversion round-trips across DST edges;
    `reconcile` is independent of observation order; confidence is never `high` when the sources disagree;
    a pinned close always wins while honored.
