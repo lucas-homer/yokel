@@ -4,7 +4,7 @@
 Usage: score.py GOLD.jsonl PREDICTIONS.jsonl [--detail]
 
 Unit: one in-scope gold record with a headline comment close. Predictions are matched by
-(issue, register_page), the first page of the notice as the table of contents gives it.
+(issue, Notice File Number), falling back to the notice's first register page.
 
 Headline close outcomes:
   correct   predicted date equals gold close
@@ -13,7 +13,7 @@ Headline close outcomes:
 Cost: wrong = 5, abstain = 1, correct = 0 (ADR 0020: a wrong end date is the costliest error).
 Where gold carries a printed-date conflict flag, "conflicting" counts as correct, not abstain.
 """
-import json, sys, collections
+import collections, json, re, sys
 
 WRONG_COST, ABSTAIN_COST = 5, 1
 CONFLICT_FLAGS = {"year_typo_in_close", "register_text_conflicts_agency_notice", "weekday_date_mismatch"}
@@ -25,12 +25,27 @@ def load(p):
 
 def main(gold_p, pred_p, detail=False):
     gold = [g for g in load(gold_p) if g.get("in_scope") and (g.get("comment") or {}).get("close")]
-    preds = {(p["issue"], p["register_page"]): p for p in load(pred_p)}
+    # Match by Notice File Number; fall back to the first page for notices printed without one
+    # (or with a truncated one). Two notices can start on the same page.
+    by_nf, by_page = {}, {}
+    for p in load(pred_p):
+        if p.get("notice_file"):
+            by_nf.setdefault((p["issue"], p["notice_file"]), p)
+        by_page.setdefault((p["issue"], p["register_page"]), []).append(p)
+
+    def match(g):
+        hit = by_nf.get((g["issue"], g.get("notice_file")))
+        if hit:
+            return hit
+        words = set(re.findall(r"[a-z]{4,}", g["title"].lower()))
+        cands = by_page.get((g["issue"], g["register_page"]), [])
+        return max(cands, key=lambda p: len(words & set(re.findall(r"[a-z]{4,}", p["toc_text"].lower()))), default=None)
+
     out = collections.Counter()
     hear = collections.Counter()
     rows = []
     for g in gold:
-        p = preds.get((g["issue"], g["register_page"]))
+        p = match(g)
         gc = g["comment"]
         pc = (p or {}).get("close")
         if pc in (None, "unknown"):
