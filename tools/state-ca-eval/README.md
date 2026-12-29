@@ -71,3 +71,14 @@ now land in the right notice.
 
 Close dates did not move, and regex gained one hearing status and one hearing date. The new
 segments are `runs/segments-dev-v2.jsonl.gz`; the model rows used `runs/segments-dev.jsonl.gz`.
+
+## Sealed set
+
+Labelled 2026-12-29 in a separate thread that does not use this harness: 114 in-scope notices (148
+contents entries) from 15 issues of 2024 (2, 4, 6, 10, 14, 18, 20, 22, 26, 30, 34, 38, 42, 46 and
+50-Z). The labels are kept out of git until the first scoring. Label file sha256, before Lucas's
+check of the hard ones:
+`7565108aca6fe07764fbeeea085811c94a023cbc8cc0bc1030211931c85ceb3b`.
+
+Rule: `segment.py`, `regex_arm.py`, the `model_arm.py` prompt and `score.py` are frozen at a named
+commit before anything is scored on this set, and any later change is a new version.
