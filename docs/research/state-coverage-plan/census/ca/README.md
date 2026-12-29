@@ -5,9 +5,10 @@ twelve consecutive weekly issues of the California Regulatory Notice Register, 3
 2026) through 50-Z (December 11, 2026), labelled in full. Extractors may be tuned against it. The
 sealed set (about 100 notices from another year) is separate and not yet built.
 
-**Status: agent draft, not human-adjudicated.** Every record has `label_status: "agent_draft"`.
+**Status: agent draft, spot-check in progress.** Records default to `label_status: "agent_draft"`.
 Under the plan, agent reference labels stay distinct from human approvals. A human spot-check
-promotes records to `adjudicated`.
+promotes records to `adjudicated`, with an `adjudication` object saying who, when and what was
+confirmed. Adjudicated so far: 1 of 110 (Z2026-1124-03).
 
 ## Files
 
