@@ -1,76 +1,81 @@
 /**
- * Which mutants a pull request's mutation run should test (docs/plans/quality-ladder.md, rung 6).
- *
- *   node --import tsx scripts/mutation-scope.ts <base-ref>
- *
- * Prints one line for the workflow:
- *   - "none"  the PR changes no mutated file and nothing about how mutation testing runs;
- *   - "full"  the PR changes the mutation setup itself, so the whole core is re-run;
- *   - otherwise a comma-separated `--mutate` list of the changed line ranges in the core files,
- *     e.g. `src/reconcile/extract.ts:40-52,src/reconcile/reconcile.ts:310-310`.
- *
- * Mutating only the changed lines keeps the per-PR run to minutes and points the author at the survivors
- * their change introduced; the nightly run covers the whole core.
+ * What a branch changes, as mutation testing sees it (docs/plans/quality-ladder.md, rung 6). Used by
+ * mutation-gate.ts, which tests only the changed lines of the core files and leaves the rest of the core
+ * to the weekly full run.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPO = execFileSync("git", ["rev-parse", "--show-toplevel"], {
-  cwd: APP,
-  encoding: "utf8",
-}).trim();
-const appPrefix = relative(REPO, APP); // apps/docketclock
+export const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** The app's path from the repo root, as git and GitHub name its files. */
+export const APP_PREFIX = "apps/docketclock/";
 
-// Changes to any of these alter how every mutant is judged, so they trigger a full run.
-const SETUP = [
-  `${appPrefix}/stryker.config.json`,
-  `${appPrefix}/test/support/stryker-worker-db.ts`,
-  `${appPrefix}/test/support/stryker-tap-exit.ts`,
-  `${appPrefix}/scripts/mutation-scope.ts`,
+// Changes to any of these alter how every mutant is judged, so CI re-runs the whole core.
+const SETUP = new Set([
+  `${APP_PREFIX}stryker.config.json`,
+  `${APP_PREFIX}test/support/stryker-worker-db.ts`,
+  `${APP_PREFIX}test/support/stryker-tap-exit.ts`,
+  `${APP_PREFIX}scripts/mutation-gate.ts`,
+  `${APP_PREFIX}scripts/mutation-report.ts`,
+  `${APP_PREFIX}scripts/mutation-scope.ts`,
   ".github/workflows/mutation.yml",
-];
+]);
 
-const config = JSON.parse(
-  readFileSync(join(APP, "stryker.config.json"), "utf8"),
-) as { mutate: string[] };
-
-const base = process.argv[2];
-if (!base) {
-  console.error("usage: mutation-scope.ts <base-ref>");
-  process.exit(2);
+export interface Scope {
+  /** Changed line ranges in the core files, as Stryker's --mutate takes them: `src/a.ts:40-52`. */
+  ranges: string[];
+  /** The mutation setup itself changed. */
+  setupChanged: boolean;
 }
 
-const diff = execFileSync(
-  "git",
-  ["diff", "--unified=0", "--no-color", `${base}...HEAD`],
-  { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-);
+/** Compares the working tree (tracked files, committed or not) with where the branch left `base`. */
+export function changedSince(base: string): Scope {
+  const forkPoint = git("merge-base", base, "HEAD").trim();
+  return parseDiff(
+    git("diff", "--unified=0", "--no-color", "--no-ext-diff", forkPoint),
+    mutateGlobs(),
+  );
+}
 
-const changedFiles = new Set<string>();
-const ranges: string[] = [];
-let file: string | null = null;
-for (const line of diff.split("\n")) {
-  if (line.startsWith("+++ ")) {
-    file = line === "+++ /dev/null" ? null : line.slice(6); // strip "+++ b/"
-    if (file) changedFiles.add(file);
-    continue;
+export function parseDiff(diff: string, globs: string[]): Scope {
+  const ranges: string[] = [];
+  let setupChanged = false;
+  let file = "";
+  for (const line of diff.split("\n")) {
+    const header = /^diff --git a\/.* b\/(.*)$/.exec(line);
+    if (header) {
+      file = header[1]!;
+      setupChanged ||= SETUP.has(file);
+      continue;
+    }
+    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!hunk || !file.startsWith(APP_PREFIX)) continue;
+    const appFile = file.slice(APP_PREFIX.length);
+    if (!globs.some((glob) => matches(appFile, glob))) continue;
+    const start = Number(hunk[1]);
+    const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+    if (count === 0) continue; // a pure deletion leaves no line to mutate
+    ranges.push(`${appFile}:${start}-${start + count - 1}`);
   }
-  const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-  if (!hunk || !file || !file.startsWith(`${appPrefix}/`)) continue;
-  const appFile = file.slice(appPrefix.length + 1);
-  if (!config.mutate.some((glob) => matches(appFile, glob))) continue;
-  const start = Number(hunk[1]);
-  const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
-  if (count === 0) continue; // a pure deletion leaves no line to mutate
-  ranges.push(`${appFile}:${start}-${start + count - 1}`);
+  return { ranges, setupChanged };
 }
 
-if (SETUP.some((f) => changedFiles.has(f))) console.log("full");
-else if (ranges.length === 0) console.log("none");
-else console.log(ranges.join(","));
+/** Every core file, by path from the app folder. */
+export function coreFiles(): string[] {
+  const globs = mutateGlobs();
+  return git("ls-files", "src")
+    .split("\n")
+    .filter((f) => globs.some((glob) => matches(f, glob)));
+}
+
+function mutateGlobs(): string[] {
+  const config = JSON.parse(
+    readFileSync(join(APP, "stryker.config.json"), "utf8"),
+  ) as { mutate: string[] };
+  return config.mutate;
+}
 
 /** The two glob shapes stryker.config.json uses: an exact path, or `dir/*.ts`. */
 function matches(path: string, glob: string): boolean {
@@ -81,4 +86,12 @@ function matches(path: string, glob: string): boolean {
     path.endsWith(ext) &&
     !path.slice(dir.length).includes("/")
   );
+}
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd: APP,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
 }

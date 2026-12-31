@@ -33,10 +33,12 @@ const other = createClient();
 const lockA = createSessionClient();
 const lockB = createSessionClient();
 
+// pg_locks covers the whole server, so look only at this database: another run may be using the same server.
 async function lockHeldAnywhere(): Promise<boolean> {
   const [row] = await sql<{ n: number }[]>`
     select count(*)::int as n from pg_locks
     where locktype = 'advisory' and objid = ${POLL_CYCLE_LOCK_KEY} and granted
+      and database = (select oid from pg_database where datname = current_database())
   `;
   return (row?.n ?? 0) > 0;
 }
@@ -169,6 +171,7 @@ try {
       const [row] = await other<{ pid: number }[]>`
         select pid from pg_locks
         where locktype = 'advisory' and objid = ${POLL_CYCLE_LOCK_KEY} and granted
+          and database = (select oid from pg_database where datname = current_database())
       `;
       return row?.pid;
     };
@@ -211,6 +214,7 @@ try {
           const [row] = await other<{ pid: number }[]>`
             select pid from pg_locks
             where locktype = 'advisory' and objid = ${POLL_CYCLE_LOCK_KEY} and granted
+              and database = (select oid from pg_database where datname = current_database())
           `;
           await other`select pg_terminate_backend(${row!.pid})`;
           await new Promise((res) => setTimeout(res, 200));
