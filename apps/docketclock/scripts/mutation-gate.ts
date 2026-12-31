@@ -65,7 +65,7 @@ spawnSync(
   ],
   { cwd: APP, stdio: "inherit" },
 );
-// Stryker also exits 1 below the full run's 70% floor. The gate is stricter, so only the report counts.
+// Stryker also exits 1 below the full run's floor. The gate is stricter, so only the report counts.
 if (!existsSync(REPORT_FILE)) {
   console.error("Mutation gate: StrykerJS wrote no report; see its output.");
   process.exit(1);
