@@ -535,6 +535,7 @@ function shouldReadInstructions(
   const breaks = [...t.matchAll(SENTENCE_BREAK_RE)].map((m) => m.index);
   return [...t.matchAll(SHOULD_READ_RE)].map((m) => {
     const at = m.index;
+    // Stryker disable next-line EqualityOperator: a break is a space and a pair starts at a quote, so they never coincide
     const lo = breaks.findLast((b) => b <= at);
     // The pair itself may contain a sentence break inside its quotes ("…, 2026.\" Should read"), so the
     // sentence runs to the first break after the whole match.
@@ -749,28 +750,25 @@ export function extensionClose(
  * kind it is — a document that is both an extension and a correction gives two, and like two documents
  * published the same day they must agree. Rule 1 has already parked reopenings and withdrawals.
  */
-function readings(
+function* readings(
   e: AmendmentEvidence,
   inForce: { fr_close: string; fromAmendment: boolean },
-): Single[] {
-  const out: Single[] = [];
-  if (e.is_extension) out.push(extensionClose(e, inForce));
+): Generator<Single> {
+  if (e.is_extension) yield extensionClose(e, inForce);
   if (e.is_correction) {
     const cor = correctionClose(e, inForce);
     // A correction PUBLISHED after the close in force has the post-lapse shape too (ADR 0016: the guard
     // applies to every date-bearing amendment, not only extensions).
-    out.push(
-      cor.kind === "date" && publishedAfterOriginalClose(e, inForce.fr_close)
-        ? {
-            kind: "ambiguous",
-            reasons: [
-              `${e.fr_document_number}: correction published ${e.publication_date}, after the close in force ${inForce.fr_close}`,
-            ],
-          }
-        : cor,
-    );
+    yield cor.kind === "date" &&
+    publishedAfterOriginalClose(e, inForce.fr_close)
+      ? {
+          kind: "ambiguous",
+          reasons: [
+            `${e.fr_document_number}: correction published ${e.publication_date}, after the close in force ${inForce.fr_close}`,
+          ],
+        }
+      : cor;
   }
-  return out;
 }
 
 /**
@@ -829,10 +827,12 @@ export function resolveAmendedClose(
   for (const pub of new Set(candidates.map((e) => e.publication_date))) {
     const dated: typeof chain = [];
     for (const e of candidates.filter((c) => c.publication_date === pub)) {
-      const said = readings(e, {
-        fr_close: inForce,
-        fromAmendment: chain.length > 0,
-      });
+      const said = [
+        ...readings(e, {
+          fr_close: inForce,
+          fromAmendment: chain.length > 0,
+        }),
+      ];
       const unsafe = said.filter((v) => v.kind === "ambiguous");
       if (unsafe.length > 0)
         return { kind: "ambiguous", reasons: unsafe.flatMap((v) => v.reasons) };

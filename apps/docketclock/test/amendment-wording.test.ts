@@ -293,6 +293,11 @@ test("a sentence that mixes comments and an event is read clause by clause", () 
   );
 });
 
+test("a sentence only about comments is not split at a semicolon", () => {
+  const s = "Comments are due November 2, 2026; send them early.";
+  deepEqual(deadlineClauses(s), [{ text: s, role: "comment" }]);
+});
+
 test("text is split into sentences at capitals, quotes, parentheses and list markers", () => {
   deepEqual(
     deadlineClauses(
@@ -336,8 +341,11 @@ test("a correction may say where the text is and that it is the comment date", (
     "On page 5, in the first column, in the second line from the top of the page,",
     "On pages 5, 6 and 7, in columns and lines under the same heading, last paragraph,",
     "On pages 5-7, in the 3rd line and 22nd line of paragraphs and sections,",
-    "In paragraph (a), in section caption, at the bottom,",
+    "In paragraph (a) and paragraph (10), on the same pages, in section caption, at the bottom,",
     "In column 2, line 14, paragraph 3,",
+    "In the first-column 2-top line,",
+    "the date in``October 16, 2026'' should read ``October 26, 2026''and",
+    "the comment date should read as follows",
     "at 91 FR 48210 [[Page 48210]] in the DATES section,",
     "the comment period is to close, comments are to be received and submitted",
     "the date by which to submit a comment, an eighth line to receive",
@@ -377,8 +385,18 @@ test("a correction may say where the text is and that it is the comment date", (
 
 test("line breaks and page markers inside a correction change nothing", () => {
   deepEqual(correctionQualifiers("on  page\n 5, in\n\n line  12"), []);
-  deepEqual(correctionQualifiers("in the[[Page 48211]]second line"), []);
-  deepEqual(correctionQualifiers("in the [[ Page  48211 ]] second line"), []);
+  // GPO prints the marker wherever the page turns, even between a number and its noun.
+  for (const marker of [
+    "[[Page 48211]]",
+    " [[Page 48211]] ",
+    " [[ Page 48211 ]]",
+    "[[Page 48211]] ",
+  ])
+    deepEqual(
+      correctionQualifiers(`in the 22nd${marker}line`),
+      [],
+      `"${marker}"`,
+    );
 });
 
 test("any other word or number is a qualifier", () => {

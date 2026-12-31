@@ -283,6 +283,13 @@ test("only an instruction's own sentence decides whether it applies", () => {
     ),
     "date",
   );
+  // A quoted date that ends its sentence does not pull in the next one.
+  equal(
+    date(
+      'In DATES, "October 16, 2026" should read "October 26, 2026." The hearing is unchanged.',
+    ),
+    "date",
+  );
   // A sentence break inside the pair does not cut the instruction short.
   equal(
     date('In DATES, "October 16, 2026." Should read "October 26, 2026."'),
@@ -317,6 +324,10 @@ test("nothing to apply is none", () => {
   // Neither an extension nor a correction.
   deepEqual(
     resolveAmendedClose(ORIGINAL, [extension({ is_extension: false })]),
+    { kind: "none" },
+  );
+  deepEqual(
+    resolveAmendedClose(ORIGINAL, [correction({ is_correction: false })]),
     { kind: "none" },
   );
   deepEqual(
