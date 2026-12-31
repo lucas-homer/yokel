@@ -106,20 +106,10 @@ const MONTHS: Record<string, number> = {
 const DATE_SRC =
   "(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})";
 
-/** "YYYY-MM-DD" when (month, day, year) is a REAL calendar date (round-trip — no 2026-02-30 rollover). */
+/** "YYYY-MM-DD" when (month, day, year) is a REAL calendar date. DATE_SRC only matches months in MONTHS. */
 function isoDate(month: string, day: string, year: string): string | null {
-  const m = MONTHS[month.toLowerCase()];
-  if (!m) return null;
-  const y = Number(year);
-  const d = Number(day);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  if (
-    dt.getUTCFullYear() !== y ||
-    dt.getUTCMonth() !== m - 1 ||
-    dt.getUTCDate() !== d
-  )
-    return null;
-  return `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const mm = String(MONTHS[month.toLowerCase()]).padStart(2, "0");
+  return validCalendarDate(`${year}-${mm}-${day.padStart(2, "0")}`);
 }
 
 /** Parse a string that IS a date ("October 26, 2026", optional trailing . or ,) → "YYYY-MM-DD" | null. */
@@ -128,21 +118,16 @@ export function parseLongDate(s: string): string | null {
   return m ? isoDate(m[1]!, m[2]!, m[3]!) : null;
 }
 
-/** A real "YYYY-MM-DD" calendar date, else null. */
+/** A real "YYYY-MM-DD" calendar date, else null (round-trip — no 2026-02-30 rollover). */
 export function validCalendarDate(s: string | null | undefined): string | null {
-  if (!s) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === mo - 1 &&
-    dt.getUTCDate() === d
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
     ? s
     : null;
 }
+
+// Every pattern from here on reads text whose whitespace runs were collapsed to one space first, so it
+// writes a plain " " (DATE_SRC keeps \s: parseLongDate also takes raw text).
 
 /**
  * The deadline phrases whose date is a comment close. A date counts only when one of these IMMEDIATELY
@@ -158,7 +143,7 @@ const DEADLINE_PHRASES = [
   "(?:closes?|ends?) on",
 ];
 const DEADLINE_RE = new RegExp(
-  `\\b(?:${DEADLINE_PHRASES.join("|")})\\s+${DATE_SRC}`,
+  `\\b((?:${DEADLINE_PHRASES.join("|")})\\s+)${DATE_SRC}`,
   "gi",
 );
 const ANY_DATE_RE = new RegExp(DATE_SRC, "gi");
@@ -183,19 +168,19 @@ const ANY_DATE_RE = new RegExp(DATE_SRC, "gi");
  * When in doubt the date COUNTS — over-detection can only add ambiguity.
  */
 const PAST_OR_CITED_BEFORE = [
-  /\bpublished(?:\s+(?:in\s+the\s+Federal\s+Register(?:\s+\(FR\))?|on|at|of|\d+\s+FR\s+\d+,?))*\s*\(?\s*$/i,
-  /(?:^|[.!?;]\s+)Dated:\s*$/,
+  /\bpublished(?: (?:in the Federal Register(?: \(FR\))?|on|at|of|\d+ FR \d+,?))*[ (]*$/i,
+  /(?:^|[.!?;] )Dated: ?$/,
   // "dated D" continuing a citation of the published document in the same sentence: "originally published
   // on September 11, 2026, dated September 10, 2026" / "Published on …; dated …". A bare "must be dated D"
   // is a live requirement and counts.
-  /\bpublished\b[^.!?]*?[,;]\s*dated\s*$/i,
-  /\b(?:originally|previously)\s+(?:published|scheduled|set|announced|established)(?:\s+to\s+(?:close|end|expire))?(?:\s+(?:on|for))?\s*$/i,
+  /\bpublished\b[^.!?]*?[,;] dated $/i,
+  /\b(?:originally|previously) (?:published|scheduled|set|announced|established)(?: to (?:close|end|expire))?(?: (?:on|for))? $/i,
   // Simple past / pluperfect only. Present perfect ("has/have been scheduled to close on D") can describe
   // the CURRENT schedule — a live competing deadline — so it counts (adversary round 5).
-  /\b(?:was|were|had\s+been)\s+(?:scheduled|set|due|expected)\s+to\s+(?:close|end|expire)(?:\s+on)?\s*$/i,
-  /\bwould\s+have\s+(?:closed|ended|expired)(?:\s+on)?\s*$/i,
-  /\bcomment\s+period\s+(?:that\s+|which\s+)?(?:closed|ended|expired)(?:\s+on)?\s*$/i,
-  /\bextend(?:s|ed|ing)?(?:\s+the\s+(?:comment\s+period|deadline))?\s+from\s*$/i,
+  /\b(?:was|were|had been) (?:scheduled|set|due|expected) to (?:close|end|expire)(?: on)? $/i,
+  /\bwould have (?:closed|ended|expired)(?: on)? $/i,
+  /\bcomment period (?:that |which )?(?:closed|ended|expired)(?: on)? $/i,
+  /\bextend(?:s|ed|ing)?(?: the (?:comment period|deadline))? from $/i,
 ];
 
 /**
@@ -204,7 +189,7 @@ const PAST_OR_CITED_BEFORE = [
  * been extended".
  */
 const REPLACED_AFTER_RE =
-  /^\s*,?\s*(?:comment\s+)?(?:due\s+date|deadline|closing\s+date|close\s+date)\b[^.;]*?\b(?:is|are|was|were|has\s+been|have\s+been)\s+(?:being\s+)?extended\b/i;
+  /^[ ,]*(?:comment )?(?:due date|deadline|closing date|close date)\b[^.;]*?\b(?:is|are|was|were|has been|have been) (?:being )?extended\b/i;
 
 function isPastOrCitedDate(textBefore: string, textAfter: string): boolean {
   return (
@@ -223,19 +208,13 @@ export function deadlineDates(text: string | null | undefined): string[] {
   const t = text.replace(/\s+/g, " ");
   const out: string[] = [];
   for (const m of t.matchAll(DEADLINE_RE)) {
-    const dateAt = m.index + m[0].length - matchedDateLength(m);
+    const dateAt = m.index + m[1]!.length;
     if (isPastOrCitedDate(t.slice(0, dateAt), t.slice(m.index + m[0].length)))
       continue;
-    const d = isoDate(m[1]!, m[2]!, m[3]!);
+    const d = isoDate(m[2]!, m[3]!, m[4]!);
     if (d && !out.includes(d)) out.push(d);
   }
   return out;
-}
-
-/** Length of the trailing date inside a DEADLINE_RE match (the part after the phrase). */
-function matchedDateLength(m: RegExpMatchArray): number {
-  const tail = new RegExp(`${DATE_SRC}$`, "i").exec(m[0]);
-  return tail ? tail[0].length : 0;
 }
 
 // ── clause roles ────────────────────────────────────────────────────────────────────────────────────
@@ -249,7 +228,7 @@ const COMMENT_RE = /\bcomment(?:s|ed|er|ers|ing)?\b/i;
  * by October 13"), the reviewer's "Public hearings will run November 18 through November 20".
  */
 const NON_COMMENT_RE =
-  /\b(?:hearings?|meetings?|meets?|(?<!Federal\s)register|registering|registration|request(?:s|ing|ed)?\s+(?:to\s+(?:speak|present|appear|testify)|(?:a|for)\s+(?:a\s+)?(?:public\s+|virtual\s+)?hearing)|speakers?|testify|testimony|attend|attendance|webinars?|workshops?|listening\s+sessions?|conference|outlines?|effective)\b/i;
+  /\b(?:hearings?|meetings?|meets?|(?<!Federal )register|registering|registration|request(?:s|ing|ed)? to (?:speak|present|appear)|speakers?|testify|testimony|attend|attendance|webinars?|workshops?|listening sessions?|conference|outlines?|effective)\b/i;
 
 /**
  * A clause about comments on an INFORMATION COLLECTION (the Paperwork Reduction Act stream, sent to OMB
@@ -258,7 +237,7 @@ const NON_COMMENT_RE =
  * second-deadline guard) but never the rule's close (never a candidate): such a clause is UNRESOLVED.
  */
 const COLLECTION_RE =
-  /\b(?:information\s+collection|collections?\s+of\s+information|paperwork\s+reduction|OMB)\b/i;
+  /\b(?:information collection|collections? of information|paperwork reduction|OMB)\b/i;
 
 /**
  * comment — about comments / the comment period (a candidate source);
@@ -270,6 +249,10 @@ const COLLECTION_RE =
  *   NOT established, so its dates still count against the candidate (round-2 finding 3).
  */
 export type ClauseRole = "comment" | "unresolved" | "noncomment" | "neutral";
+
+/** A sentence ends at a period / ! / ? (optionally after closing quotes) followed by a space and a capital,
+ *  a list marker ("2.") or an opening quote / parenthesis. */
+const SENTENCE_BREAK_RE = /(?<=[.!?](?:''|”|")?) (?=(?:\d+\. )?[A-Z(“"`])/g;
 
 /**
  * Split text into SENTENCES (a period / ! / ? — optionally after closing quotes — followed by space and
@@ -283,11 +266,8 @@ export function deadlineClauses(
 ): { text: string; role: ClauseRole }[] {
   const t = text.replace(/\s+/g, " ").trim();
   if (!t) return [];
-  const sentences = t.split(
-    /(?<=[.!?](?:''|”|")?)\s+(?=(?:\d+\.\s+)?[A-Z(“"`])/,
-  );
   const out: { text: string; role: ClauseRole }[] = [];
-  for (const sentence of sentences) {
+  for (const sentence of t.split(SENTENCE_BREAK_RE)) {
     const comment = COMMENT_RE.test(sentence);
     const nonComment = NON_COMMENT_RE.test(sentence);
     if (!comment) {
@@ -302,7 +282,7 @@ export function deadlineClauses(
       continue;
     }
     // Mixed sentence: decide clause by clause.
-    for (const clause of sentence.split(/;\s*/)) {
+    for (const clause of sentence.split(/; ?/)) {
       const c = COMMENT_RE.test(clause);
       const n = NON_COMMENT_RE.test(clause);
       out.push({
@@ -385,7 +365,7 @@ export function commentDeadlines(
  * curly double quotes accepted too) — every (X, Y) pair, verbatim.
  */
 const SHOULD_READ_RE =
-  /(?:``|"|“)\s*([^`'"”“]+?)\s*(?:''|"|”)\s*,?\s+should\s+read\s+(?:``|"|“)\s*([^`'"”“]+?)\s*(?:''|"|”)/gi;
+  /(?:``|"|“) ?([^`'"”“]+?) ?(?:''|"|”) ?,? should read (?:``|"|“) ?([^`'"”“]+?) ?(?:''|"|”)/gi;
 
 export function shouldReadPairs(
   text: string | null | undefined,
@@ -504,62 +484,61 @@ const CORRECTION_ALLOWED = new Set([
 ]);
 
 /**
+ * Numbers in a correction instruction count as location inside strict structural forms only (round 4):
+ * "page N" / "pages N and N", "column N" / "line N" / "paragraph N", an ordinal "Nth
+ * line|column|paragraph", "paragraph (x)", "N FR N".
+ */
+const CORRECTION_STRUCTURE_RE = new RegExp(
+  [
+    /\bpages? \d+(?: ?(?:,|and|-|–|through) ?\d+)*\b/,
+    /\b(?:column|line|paragraph)s? \d+\b/,
+    /\b\d+(?:st|nd|rd|th) (?=(?:line|column|paragraph)s?\b)/,
+    /\bparagraphs? \([a-z0-9]+\)/,
+    /\b\d+ FR \d+\b/,
+  ]
+    .map((re) => re.source)
+    .join("|"),
+  "gi",
+);
+
+/**
  * The words of an instruction sentence that are NOT on the allowlist. Removed first, and nothing else:
  *   • the GPO correction header (structure);
  *   • the should-read OPERANDS themselves — the quoted X and Y of each pair (round 4: every OTHER quoted
  *     text is read like any word, so 'for the "public hearing"' is a qualifier);
- *   • numbers inside strict structural forms only (round 4): "page N" / "pages N and N", "[[Page N]]",
- *     "column N" / "line N" / "paragraph N", an ordinal "Nth line|column|paragraph", "paragraph (x)",
- *     "N FR N".
+ *   • "[[Page N]]" markers, which GPO prints wherever a page happens to turn;
+ *   • numbers in a structural form (CORRECTION_STRUCTURE_RE).
  * Any other digit-bearing token ("Form-1", "PM2.5", "PM2-5") is itself a qualifier.
  */
 export function correctionQualifiers(sentence: string): string[] {
   const body = sentence
     .replace(/\s+/g, " ")
-    .replace(GPO_CORRECTION_HEADER_RE, " ")
-    .replace(new RegExp(SHOULD_READ_RE.source, "gi"), " should read ")
-    .replace(/\[\[\s*Page\s+\d+\s*\]\]/gi, " ")
-    .replace(/\bpages?\s+\d+(?:\s*(?:,|and|-|–|through)\s*\d+)*\b/gi, " page ")
-    .replace(/\b(?:column|line|paragraph)s?\s+\d+\b/gi, " line ")
-    .replace(/\b\d+(?:st|nd|rd|th)\s+(?=(?:line|column|paragraph)s?\b)/gi, " ")
-    .replace(/\bparagraphs?\s+\([a-z0-9]+\)/gi, " paragraph ")
-    .replace(/\b\d+\s+FR\s+\d+\b/g, " ");
-  return (body.match(/[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]|[A-Za-z0-9]/g) ?? [])
-    .map((w) => w.toLowerCase())
-    .filter((w) => !CORRECTION_ALLOWED.has(w));
+    .replace(GPO_CORRECTION_HEADER_RE, "")
+    .replace(SHOULD_READ_RE, " ")
+    .replace(/ ?\[\[ ?Page \d+ ?\]\] ?/gi, " ")
+    .replace(CORRECTION_STRUCTURE_RE, " ");
+  return [...body.matchAll(/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?/gi)]
+    .map(([word]) => word.toLowerCase())
+    .filter((word) => !CORRECTION_ALLOWED.has(word));
 }
 
 /**
- * Every ``X'' should read ``Y'' pair with the SENTENCE that carries it (its instruction). A sentence ends
- * at a period / ! / ? (optionally after closing quotes) followed by a space and a capital, a list
- * marker ("2.") or an opening quote/parenthesis; a ";" does NOT end it, so "In DATES, ``A'' should read
- * ``B''; ``C'' should read ``D''" is one instruction with two pairs.
+ * Every ``X'' should read ``Y'' pair with the SENTENCE that carries it (its instruction). A ";" does NOT
+ * end a sentence (SENTENCE_BREAK_RE), so "In DATES, ``A'' should read ``B''; ``C'' should read ``D''" is
+ * one instruction with two pairs.
  */
 function shouldReadInstructions(
   text: string | null | undefined,
 ): { from: string; to: string; sentence: string }[] {
   if (!text) return [];
   const t = text.replace(/\s+/g, " ");
-  const bounds: number[] = [0];
-  for (const m of t.matchAll(
-    /(?<=[.!?](?:''|”|")?)\s+(?=(?:\d+\.\s+)?[A-Z(“"`])/g,
-  ))
-    bounds.push(m.index);
-  bounds.push(t.length);
+  const breaks = [...t.matchAll(SENTENCE_BREAK_RE)].map((m) => m.index);
   return [...t.matchAll(SHOULD_READ_RE)].map((m) => {
     const at = m.index;
-    let lo = 0;
-    let hi = t.length;
-    for (const b of bounds) {
-      if (b <= at) lo = b;
-      else {
-        hi = b;
-        break;
-      }
-    }
-    // The pair itself may contain a sentence-ending period inside its quotes ("…, 2026.''"); extend the
-    // sentence to cover the whole match.
-    hi = Math.max(hi, at + m[0].length);
+    const lo = breaks.findLast((b) => b <= at);
+    // The pair itself may contain a sentence break inside its quotes ("…, 2026.\" Should read"), so the
+    // sentence runs to the first break after the whole match.
+    const hi = breaks.find((b) => b >= at + m[0].length);
     return { from: m[1]!, to: m[2]!, sentence: t.slice(lo, hi) };
   });
 }
@@ -624,9 +603,13 @@ export function correctionClose(
       correctionQualifiers(p.sentence).length > 0
     )
       continue;
-    const x = parseLongDate(p.from);
     const y = parseLongDate(p.to);
-    if (x && y && x === original.fr_close && y !== x) ys.add(y);
+    if (
+      y &&
+      y !== original.fr_close &&
+      parseLongDate(p.from) === original.fr_close
+    )
+      ys.add(y);
   }
   if (ys.size === 0)
     return {
@@ -668,7 +651,7 @@ export function extensionClose(
 ): Single {
   const reasons: string[] = [];
   const frClose = validCalendarDate(e.fr_comments_close_on);
-  const frClosePlausible = frClose !== null && frClose > e.publication_date;
+  const frClosePlausible = (frClose ?? "") > e.publication_date;
   const usedGovinfo = !!e.govinfo_text;
   const text = usedGovinfo ? e.govinfo_text : e.fr_dates_text;
   const reading = commentDeadlines(text);
@@ -761,51 +744,33 @@ export function extensionClose(
   return { kind: "date", date, change: "extension", usedGovinfo, reasons };
 }
 
-/** One amendment's verdict (rules 1–3) against the close IN FORCE when it was published. */
-function resolveOne(
+/**
+ * What one amendment says against the close IN FORCE when it was published (rules 2–3): a reading per
+ * kind it is — a document that is both an extension and a correction gives two, and like two documents
+ * published the same day they must agree. Rule 1 has already parked reopenings and withdrawals.
+ */
+function readings(
   e: AmendmentEvidence,
-  inForce: { fr_close: string; fromAmendment?: boolean },
-): Single {
-  if (isNonMovingAmendment(e))
-    return {
-      kind: "ambiguous",
-      reasons: [
-        `${e.fr_document_number}: ${e.is_withdrawal ? "withdrawal" : "reopening"} never moves a close`,
-      ],
-    };
-  const ext = e.is_extension ? extensionClose(e, inForce) : null;
-  let cor = e.is_correction ? correctionClose(e, inForce) : null;
-  // A correction PUBLISHED after the close in force has the post-lapse shape too (ADR 0016: the guard
-  // applies to every date-bearing amendment, not only extensions).
-  if (cor?.kind === "date" && publishedAfterOriginalClose(e, inForce.fr_close))
-    cor = {
-      kind: "ambiguous",
-      reasons: [
-        `${e.fr_document_number}: correction published ${e.publication_date}, after the close in force ${inForce.fr_close}`,
-      ],
-    };
-  const verdicts = [ext, cor].filter((v): v is Single => v !== null);
-  if (verdicts.length === 0)
-    return {
-      kind: "none",
-      reasons: [`${e.fr_document_number}: not a date-bearing amendment`],
-    };
-  const amb = verdicts.filter((v) => v.kind === "ambiguous");
-  if (amb.length > 0)
-    return { kind: "ambiguous", reasons: amb.flatMap((v) => v.reasons) };
-  const dated = verdicts.filter(
-    (v): v is Extract<Single, { kind: "date" }> => v.kind === "date",
-  );
-  if (dated.length === 0)
-    return { kind: "none", reasons: verdicts.flatMap((v) => v.reasons) };
-  if (new Set(dated.map((d) => d.date)).size > 1)
-    return {
-      kind: "ambiguous",
-      reasons: [
-        `${e.fr_document_number}: extension and correction readings disagree (${dated.map((d) => d.date).join(", ")})`,
-      ],
-    };
-  return dated[0]!;
+  inForce: { fr_close: string; fromAmendment: boolean },
+): Single[] {
+  const out: Single[] = [];
+  if (e.is_extension) out.push(extensionClose(e, inForce));
+  if (e.is_correction) {
+    const cor = correctionClose(e, inForce);
+    // A correction PUBLISHED after the close in force has the post-lapse shape too (ADR 0016: the guard
+    // applies to every date-bearing amendment, not only extensions).
+    out.push(
+      cor.kind === "date" && publishedAfterOriginalClose(e, inForce.fr_close)
+        ? {
+            kind: "ambiguous",
+            reasons: [
+              `${e.fr_document_number}: correction published ${e.publication_date}, after the close in force ${inForce.fr_close}`,
+            ],
+          }
+        : cor,
+    );
+  }
+  return out;
 }
 
 /**
@@ -828,7 +793,6 @@ export function resolveAmendedClose(
   original: AmendmentOriginal,
   amendments: AmendmentEvidence[],
 ): AmendmentOutcome {
-  if (amendments.length === 0) return { kind: "none" };
   const sorted = [...amendments].sort(
     (x, y) =>
       x.publication_date.localeCompare(y.publication_date) ||
@@ -850,12 +814,9 @@ export function resolveAmendedClose(
   const originalClose = validCalendarDate(original.fr_close);
   if (originalClose === null) return { kind: "none" };
 
+  // A document never amends itself.
   const candidates = sorted.filter(
-    (e) =>
-      !(
-        original.fr_document_number &&
-        e.fr_document_number === original.fr_document_number
-      ), // a document never amends itself
+    (e) => e.fr_document_number !== original.fr_document_number,
   );
   // Ordering (B published after A) is the LOADER's rule (loadAmendmentEvidence / chain rule 3); every
   // evidence item handed in is judged on its own terms here, so nothing is silently dropped.
@@ -865,23 +826,17 @@ export function resolveAmendedClose(
     e: AmendmentEvidence;
     v: Extract<Single, { kind: "date" }>;
   }[] = [];
-  for (let i = 0; i < candidates.length; ) {
-    const pub = candidates[i]!.publication_date;
-    const sameDay: AmendmentEvidence[] = [];
-    while (i < candidates.length && candidates[i]!.publication_date === pub)
-      sameDay.push(candidates[i++]!);
-    const dated: {
-      e: AmendmentEvidence;
-      v: Extract<Single, { kind: "date" }>;
-    }[] = [];
-    for (const e of sameDay) {
-      const v = resolveOne(e, {
+  for (const pub of new Set(candidates.map((e) => e.publication_date))) {
+    const dated: typeof chain = [];
+    for (const e of candidates.filter((c) => c.publication_date === pub)) {
+      const said = readings(e, {
         fr_close: inForce,
         fromAmendment: chain.length > 0,
       });
-      if (v.kind === "ambiguous")
-        return { kind: "ambiguous", reasons: v.reasons };
-      if (v.kind === "date") dated.push({ e, v });
+      const unsafe = said.filter((v) => v.kind === "ambiguous");
+      if (unsafe.length > 0)
+        return { kind: "ambiguous", reasons: unsafe.flatMap((v) => v.reasons) };
+      for (const v of said) if (v.kind === "date") dated.push({ e, v });
     }
     if (dated.length === 0) continue;
     if (new Set(dated.map((d) => d.v.date)).size > 1)
@@ -897,23 +852,18 @@ export function resolveAmendedClose(
   if (chain.length === 0) return { kind: "none" };
 
   const win = chain.at(-1)!;
-  const observationIds: ObservationId[] = [];
+  const observationIds = new Set<ObservationId>();
   for (const { e, v } of chain) {
-    if (!observationIds.includes(e.fr_observation_id))
-      observationIds.push(e.fr_observation_id);
-    if (
-      v.usedGovinfo &&
-      e.govinfo_observation_id &&
-      !observationIds.includes(e.govinfo_observation_id)
-    )
-      observationIds.push(e.govinfo_observation_id);
+    observationIds.add(e.fr_observation_id);
+    if (v.usedGovinfo && e.govinfo_observation_id)
+      observationIds.add(e.govinfo_observation_id);
   }
   return {
     kind: "amended",
     date: win.v.date,
     amendment: win.e,
     change: win.v.change,
-    observation_ids: observationIds,
+    observation_ids: [...observationIds],
     ...(win.v.reasons.length > 0 ? { reasons: win.v.reasons } : {}),
   };
 }
@@ -980,7 +930,7 @@ export function corroborateAmendedClose(
   if (outcome?.kind !== "amended") return outcome;
   const e = outcome.amendment;
   const frClose = validCalendarDate(e.fr_comments_close_on);
-  const frPlausible = frClose !== null && frClose > e.publication_date;
+  const frPlausible = (frClose ?? "") > e.publication_date;
   if (portalClose === outcome.date || (frPlausible && frClose === outcome.date))
     return outcome;
   return {
@@ -1018,18 +968,15 @@ export function amendmentChangedSince(
     // The history rule: the effect at the verdict (the last state at or before it — the v2 tie policy:
     // equal is not newer) must hold through EVERY later state. A material change followed by a reversion
     // still supersedes; a re-fetch that derives the same outcome never does.
-    let base: AmendmentEvidence[] = [];
-    for (const st of inputs.timeline)
-      if (new Date(st.at).getTime() <= cutoffMs) base = st.amendments;
-    const baseEffect = amendmentEffect(
-      resolveAmendedClose(inputs.original, base),
+    const effect = (st: { amendments: AmendmentEvidence[] } | undefined) =>
+      amendmentEffect(
+        st && resolveAmendedClose(inputs.original, st.amendments),
+      );
+    const at = inputs.timeline.findLastIndex(
+      (st) => new Date(st.at).getTime() <= cutoffMs,
     );
-    return inputs.timeline.some(
-      (st) =>
-        new Date(st.at).getTime() > cutoffMs &&
-        amendmentEffect(resolveAmendedClose(inputs.original, st.amendments)) !==
-          baseEffect,
-    );
+    const atVerdict = effect(inputs.timeline[at]);
+    return inputs.timeline.slice(at + 1).some((st) => effect(st) !== atVerdict);
   }
   if (inputs) {
     const now =
@@ -1046,8 +993,7 @@ export function amendmentChangedSince(
     !iso || new Date(iso).getTime() > cutoffMs;
   return (
     after(e.fr_fetched_at) ||
-    (e.govinfo_observation_id !== null &&
-      outcome.observation_ids.includes(e.govinfo_observation_id) &&
+    (outcome.observation_ids.some((id) => id === e.govinfo_observation_id) &&
       after(e.govinfo_fetched_at))
   );
 }
