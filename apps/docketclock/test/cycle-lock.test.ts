@@ -175,17 +175,21 @@ try {
       `;
       return row?.pid;
     };
-    let seen: { query: string; state: string } | undefined;
+    // Sampled many times: one look can land in the instant between two sleeps, when the session is idle.
+    const seen: { query: string; state: string }[] = [];
     const r = await withCycleLock(
       lockA,
       async () => {
-        await new Promise((res) => setTimeout(res, 300));
         const pid = await holderPid();
-        const [row] = await other<{ query: string; state: string }[]>`
-          select query, state
-          from pg_stat_activity where pid = ${pid ?? -1}
-        `;
-        seen = row;
+        for (let i = 0; i < 20; i++) {
+          await new Promise((res) => setTimeout(res, 20));
+          seen.push(
+            ...(await other<{ query: string; state: string }[]>`
+              select query, state
+              from pg_stat_activity where pid = ${pid ?? -1}
+            `),
+          );
+        }
         return "beat";
       },
       { heartbeatMs: 50 },
@@ -194,9 +198,12 @@ try {
       "heartbeat → cycle still acquired and returned",
       r.acquired && r.value === "beat",
     );
+    const asleep = seen.filter(
+      (s) => s.state === "active" && /pg_sleep/.test(s.query),
+    );
     assert(
-      "heartbeat → lock session is ACTIVE in pg_sleep during the cycle",
-      !!seen && seen.state === "active" && /pg_sleep/.test(seen.query),
+      "heartbeat → lock session is ACTIVE in pg_sleep nearly all of the cycle",
+      seen.length === 20 && asleep.length >= 15,
       JSON.stringify(seen),
     );
     assert("heartbeat → lock released afterwards", !(await lockHeldAnywhere()));
