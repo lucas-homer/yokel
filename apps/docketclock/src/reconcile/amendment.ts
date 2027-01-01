@@ -21,6 +21,7 @@
 import type { LinkBasis } from "./chain.js";
 import type { OcdId } from "@yokel/contracts";
 import type { FrDocumentNumber, ObservationId } from "@yokel/contracts";
+import { validCalendarDate } from "./eastern-date.js";
 
 /** One deterministically linked amendment B of an original A — everything the resolver may read. */
 export interface AmendmentEvidence {
@@ -116,14 +117,6 @@ function isoDate(month: string, day: string, year: string): string | null {
 export function parseLongDate(s: string): string | null {
   const m = new RegExp(`^\\s*${DATE_SRC}\\s*[.,]?\\s*$`, "i").exec(s);
   return m ? isoDate(m[1]!, m[2]!, m[3]!) : null;
-}
-
-/** A real "YYYY-MM-DD" calendar date, else null (round-trip — no 2026-02-30 rollover). */
-export function validCalendarDate(s: string | null | undefined): string | null {
-  const t = Date.parse(`${s}T00:00:00Z`);
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
-    ? s
-    : null;
 }
 
 // Every pattern from here on reads text whose whitespace runs were collapsed to one space first, so it

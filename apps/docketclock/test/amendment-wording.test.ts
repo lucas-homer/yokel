@@ -15,8 +15,8 @@ import {
   deadlineDates,
   parseLongDate,
   shouldReadPairs,
-  validCalendarDate,
 } from "../src/reconcile/amendment.js";
+import { validCalendarDate } from "../src/reconcile/eastern-date.js";
 
 const LIVE = "Comments must be received by October 16, 2026.";
 

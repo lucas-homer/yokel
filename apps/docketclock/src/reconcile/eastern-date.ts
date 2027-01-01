@@ -10,29 +10,42 @@
  * the reconcile engine does not depend on the fetch layer.
  */
 
-/** Format an instant as a "YYYY-MM-DD" calendar date in a given IANA time zone (DST-correct). */
-function calendarDateIn(instant: Date, timeZone: string): string {
-  if (Number.isNaN(instant.getTime()))
-    throw new Error(`calendarDateIn: invalid instant for zone ${timeZone}`);
-  // en-CA renders ISO-style YYYY-MM-DD; formatToParts avoids any locale separator surprises.
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(instant);
-  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
-  return `${p("year")}-${p("month")}-${p("day")}`;
+/** A real "YYYY-MM-DD" calendar date, else null (round-trip — no 2026-02-30 rollover). */
+export function validCalendarDate(s: string | null | undefined): string | null {
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && utcCalendarDate(new Date(t)) === s ? s : null;
+}
+
+const EASTERN = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23", // midnight is 00 of the new day, never 24 of the old one
+});
+
+/** The America/New_York wall-clock time of an instant, as if that wall clock showed UTC. */
+function easternWallClock(instant: Date): Date {
+  const shown = new Map(
+    EASTERN.formatToParts(instant).map((p) => [p.type, p.value]),
+  );
+  const at = (part: Intl.DateTimeFormatPartTypes) => shown.get(part);
+  return new Date(
+    `${at("year")}-${at("month")}-${at("day")}T${at("hour")}:${at("minute")}:${at("second")}Z`,
+  );
 }
 
 /** The America/New_York calendar date ("YYYY-MM-DD") an instant falls on (DST-correct). */
 export function easternCalendarDate(instant: Date): string {
-  return calendarDateIn(instant, "America/New_York");
+  return utcCalendarDate(easternWallClock(instant));
 }
 
 /** The UTC calendar date ("YYYY-MM-DD") an instant falls on. The "naive" date a UTC string slices to. */
 export function utcCalendarDate(instant: Date): string {
-  return calendarDateIn(instant, "UTC");
+  return instant.toISOString().slice(0, 10);
 }
 
 /**
@@ -42,55 +55,19 @@ export function utcCalendarDate(instant: Date): string {
  * corresponding UTC instant. DST-correct: we discover the date's actual Eastern offset by probing how
  * Intl renders a noon-UTC instant on that date, then apply it to 23:59:59 local.
  *
- * Returns an ISO-8601 "…Z" UTC instant string. Throws on a malformed date string.
+ * Returns an ISO-8601 "…Z" UTC instant string. Throws on anything but a real calendar date.
  */
 export function frCloseDateToUtcInstant(dateOnly: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOnly);
-  if (!m)
+  if (!validCalendarDate(dateOnly))
     throw new Error(
       `frCloseDateToUtcInstant: expected "YYYY-MM-DD", got "${dateOnly}"`,
     );
-  const [, y, mo, d] = m;
-  // Probe the Eastern UTC-offset in effect on this calendar date (DST-correct). Noon UTC is safely
-  // mid-day in Eastern for every offset, so it lands on the same calendar date we care about.
-  const probe = new Date(`${y}-${mo}-${d}T12:00:00Z`);
-  const offsetMinutes = easternOffsetMinutes(probe);
-  // 23:59:59 local == (23:59:59 - offset) in UTC. offsetMinutes is negative for Eastern (UTC-4/-5), so
-  // subtracting it adds hours, pushing the close into the next UTC day (the FR-2018-27875 artifact).
-  const utcMillis =
-    Date.UTC(Number(y), Number(mo) - 1, Number(d), 23, 59, 59) -
-    offsetMinutes * 60_000;
-  return new Date(utcMillis).toISOString();
-}
-
-/** The America/New_York UTC offset (in minutes; negative west of UTC) in effect at a given instant. */
-function easternOffsetMinutes(instant: Date): number {
-  // Read the wall-clock Eastern time of the instant, reconstruct it as if it were UTC, and diff.
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).formatToParts(instant);
-  const p = (t: string) => Number(parts.find((x) => x.type === t)?.value);
-  // Some locales/zones render midnight as hour===24 of the SAME day. Normalize to 00:00 of the NEXT day:
-  // zeroing the hour without advancing the day would leave the reconstructed wall-clock 24h too early.
-  // Date.UTC normalizes day overflow, so passing day+1 with hour 0 rolls month/year boundaries correctly.
-  const rawHour = p("hour");
-  const isMidnightOverflow = rawHour === 24;
-  const hour = isMidnightOverflow ? 0 : rawHour;
-  const day = isMidnightOverflow ? p("day") + 1 : p("day");
-  const asUtc = Date.UTC(
-    p("year"),
-    p("month") - 1,
-    day,
-    hour,
-    p("minute"),
-    p("second"),
-  );
-  return Math.round((asUtc - instant.getTime()) / 60_000);
+  // Noon UTC is mid-morning in Eastern, after any clock change that day and on the same calendar date.
+  const noon = new Date(`${dateOnly}T12:00:00Z`);
+  // UTC minus Eastern: 4 or 5 hours, which pushes the close into the next UTC day (the FR-2018-27875
+  // artifact).
+  const behindUtc = noon.getTime() - easternWallClock(noon).getTime();
+  return new Date(
+    Date.parse(`${dateOnly}T23:59:59Z`) + behindUtc,
+  ).toISOString();
 }
