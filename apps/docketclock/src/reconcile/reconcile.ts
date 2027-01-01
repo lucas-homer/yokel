@@ -45,7 +45,7 @@
  * before returning, so this engine can NEVER emit an illegal window — e.g. tz_normalization_only paired
  * with conflicting, or a null close with HIGH (both forbidden by the contract superRefine).
  */
-import type { FrDocumentNumber, ObservationId } from "@yokel/contracts";
+import type { FrDocumentNumber } from "@yokel/contracts";
 import {
   ConflictRecord,
   HumanReviewVerdict,
@@ -72,6 +72,7 @@ import {
   easternCalendarDate,
   frCloseDateToUtcInstant,
   utcCalendarDate,
+  validCalendarDate,
 } from "./eastern-date.js";
 
 /** Pins the rulebook version — bump on any rule change (mirrors PARSER_VERSION in the adapters). */
@@ -128,19 +129,16 @@ function latestBySource(
   // by (fetched_at asc, observation_id asc) for the same reason — stable row order — but THIS
   // in-memory tiebreak is what decides the winner, so the result is order-independent even for
   // caller-constructed arrays (tests, the future CLI).
-  let latest: Observation | null = null;
-  for (const o of observations) {
-    if (o.source !== source) continue;
-    if (!latest) {
-      latest = o;
-      continue;
-    }
-    const t = new Date(o.fetched_at).getTime();
-    const lt = new Date(latest.fetched_at).getTime();
-    if (t > lt || (t === lt && o.observation_id > latest.observation_id))
-      latest = o;
-  }
-  return latest;
+  const time = (o: Observation) => new Date(o.fetched_at).getTime();
+  return (
+    observations
+      .filter((o) => o.source === source)
+      .sort(
+        (x, y) =>
+          time(x) - time(y) || x.observation_id.localeCompare(y.observation_id),
+      )
+      .at(-1) ?? null
+  );
 }
 
 /** Build the govinfo legal-reliance URL only when BOTH FR publication date + doc number are present. */
@@ -157,47 +155,22 @@ function govinfoUrl(
 /**
  * ISO+offset (or "…Z") Regs commentEndDate -> a canonical UTC "…Z" instant. null on a bad date.
  *
- * Symmetric with the FR path's asCalendarDate (extract.ts): besides rejecting NaN, we require the parsed
- * instant to round-trip to the date portion of the input string. `new Date("2026-02-30…")` silently rolls
- * over to Mar 2 — that fabricated instant must NEVER become an operative close, so a rolled-over
- * commentEndDate is treated as ABSENT (null) and the rulebook degrades to UNKNOWN rather than surfacing a
- * date the source never asserted.
- *
- * The round-trip is offset-AWARE: we compare the input's leading YYYY-MM-DD against the parsed instant's
- * calendar components IN THE INPUT'S OWN timezone (UTC for a "…Z" or +00:00 input; the stated offset
- * otherwise). Regs.gov v4 returns UTC ("…Z") per docketclock.md ("responses UTC"), but parsing the offset
- * keeps a legitimate offset-bearing value (where the local date legitimately differs from its UTC date)
- * from being falsely rejected.
+ * Symmetric with the FR path's asCalendarDate (extract.ts): the date the string STATES must exist.
+ * `new Date("2026-02-30…")` silently rolls over to Mar 2 — that fabricated instant must NEVER become an
+ * operative close, so it is treated as ABSENT (null) and the rulebook degrades to UNKNOWN rather than
+ * surfacing a date the source never asserted. The stated date is checked as written, in whatever offset
+ * follows it, so a value whose local date differs from its UTC date is fine.
  */
 function regsCloseToUtc(commentEndDate: string | null): string | null {
-  if (!commentEndDate) return null;
-  const d = new Date(commentEndDate);
-  if (Number.isNaN(d.getTime())) return null;
-  // Round-trip guard against silent rollover (e.g. 2026-02-30 -> Mar 2).
-  const m =
-    /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(
-      commentEndDate,
-    );
-  if (m) {
-    const [, y, mo, dd, tz] = m;
-    // Shift the instant into the input's own offset frame, then read its UTC components there.
-    let offsetMinutes = 0; // default / "Z" / "+00:00" => UTC
-    if (tz && tz !== "Z") {
-      const om = /^([+-])(\d{2}):?(\d{2})$/.exec(tz);
-      if (om) {
-        const sign = om[1] === "-" ? -1 : 1;
-        offsetMinutes = sign * (Number(om[2]) * 60 + Number(om[3]));
-      }
-    }
-    const local = new Date(d.getTime() + offsetMinutes * 60_000);
-    if (
-      local.getUTCFullYear() !== Number(y) ||
-      local.getUTCMonth() !== Number(mo) - 1 ||
-      local.getUTCDate() !== Number(dd)
-    )
-      return null;
-  }
-  return d.toISOString();
+  if (!validCalendarDate(commentEndDate?.slice(0, 10))) return null;
+  const t = Date.parse(commentEndDate!);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
+/** The Eastern calendar date of a Regs commentEndDate. null on a bad date. */
+function regsCloseEastern(commentEndDate: string | null): string | null {
+  const utc = regsCloseToUtc(commentEndDate);
+  return utc && easternCalendarDate(new Date(utc));
 }
 
 /** The latest human_review verdict when it is HONORED under the freshness rule, with its row. */
@@ -273,32 +246,30 @@ export function selectHonoredVerdict(
     (o) => baselineReviewed && sameReviewedRegsEvidence(baseline, o),
   );
   if (stillReviewed) return { verdict: v.data, observation: human };
-  if (
-    baselineReviewed &&
-    v.data.kind === "pin_close" &&
-    v.data.pinned_close_date !== undefined
-  ) {
-    // v2.2 clause 2: the pin must equal the PORTAL'S OWN Eastern close date — the UTC-day
-    // artifact matters here (commentEndDate 2026-10-07T03:59:59Z is Eastern 10-06, so a pin of
-    // 10-07 is NOT equal). A null/rolled-over commentEndDate predicts nothing -> no exception.
-    const baselineClose = regsCloseToUtc(
+  if (baselineReviewed) {
+    // v2.2 clause 2: the pin (only a pin_close carries a date) must equal the PORTAL'S OWN Eastern close
+    // date — the UTC-day artifact matters here (commentEndDate 2026-10-07T03:59:59Z is Eastern 10-06, so
+    // a pin of 10-07 is NOT equal). A null/rolled-over commentEndDate predicts nothing -> no exception.
+    const portalEastern = regsCloseEastern(
       extractRegs(baseline.raw).commentEndDate,
     );
-    const portalEastern = baselineClose
-      ? easternCalendarDate(new Date(baselineClose))
-      : null;
     if (
-      portalEastern !== null &&
       portalEastern === v.data.pinned_close_date &&
       portalCloseEchoPreservesPin(
         baseline,
         newerSources,
-        frCloseDateToUtcInstant(v.data.pinned_close_date),
+        frCloseDateToUtcInstant(portalEastern),
       )
     )
       return { verdict: v.data, observation: human };
   }
   return null;
+}
+
+/** Where the clock puts a close: open until the closing instant, closed from it on, unknown without one. */
+function statusAt(closeUtc: string | null, now: Date): WindowStatus {
+  if (closeUtc === null) return "unknown";
+  return new Date(closeUtc) > now ? "open" : "closed";
 }
 
 export function reconcile(
@@ -321,21 +292,18 @@ export function reconcile(
   const fr = latestBySource(observations, "federal_register");
   const regs = latestBySource(observations, "regulations_gov");
 
-  const frFields = fr ? extractFr(fr.raw) : null;
-  const regsFields = regs ? extractRegs(regs.raw) : null;
+  // A source that isn't there reads like one that says nothing: every field null.
+  const frFields = extractFr(fr?.raw);
+  const regsFields = extractRegs(regs?.raw);
 
   // ── normalize both sources' close to comparable forms ──────────────────────────────────────────
-  const rawFrEastern = frFields?.commentsCloseOn ?? null; // already an Eastern date-only string
+  const rawFrEastern = frFields.commentsCloseOn; // already an Eastern date-only string
   // reconcile-v2.4: a verified amendment replaces the FR side's close BEFORE the rulebook runs, so every
   // branch below judges the amended value exactly as it would judge FR's own. Applied only when this
   // window HAS an FR observation (the amendment amends an FR document) — never invented for a Regs-only
   // window. raw_fr_close_date keeps rawFrEastern: it is the raw field, not the derivation.
-  const regsCloseUtcInstant = regsCloseToUtc(
-    regsFields?.commentEndDate ?? null,
-  );
-  const regsEastern = regsCloseUtcInstant
-    ? easternCalendarDate(new Date(regsCloseUtcInstant))
-    : null;
+  const regsCloseUtcInstant = regsCloseToUtc(regsFields.commentEndDate);
+  const regsEastern = regsCloseEastern(regsFields.commentEndDate);
   // §8 backstop (ADR 0016): the amended date must be corroborated by the portal's own close or by the
   // amendment's own plausible FR comments_close_on — otherwise it is `ambiguous` and changes nothing.
   const outcome = corroborateAmendedClose(
@@ -354,41 +322,32 @@ export function reconcile(
   const frDocNum = fr?.fr_document_number ?? regs?.fr_document_number ?? null;
   const regsDocumentId = regs?.regs_document_id ?? fr?.regs_document_id ?? null;
   const regsObjectId = regs?.regs_object_id ?? fr?.regs_object_id ?? null;
-  const docketId = Array.from(
-    new Set([
-      ...(frFields?.docketIds ?? []),
-      ...(regsFields?.docketId ? [regsFields.docketId] : []),
-    ]),
-  );
-  const rin = frFields?.rin ?? null;
+  const docketId = [
+    ...new Set([...frFields.docketIds, regsFields.docketId]),
+  ].filter((d) => d !== null);
+  const rin = frFields.rin;
   const govinfo = govinfoUrl(
-    frFields?.publicationDate ?? null,
-    frFields?.documentNumber ?? frDocNum,
+    frFields.publicationDate,
+    frFields.documentNumber ?? frDocNum,
   );
-  const submissionUrl = frFields?.commentUrl ?? null;
+  const submissionUrl = frFields.commentUrl;
   const currentObservationIds = [
     fr?.observation_id,
     regs?.observation_id,
     // v2.4: the amendment's own FR (+ govinfo, when its text was read) observations — the evidence the
     // amended FR side rests on, so provenance names it and a change_history entry records it.
-    ...(amended ? amended.observation_ids : []),
-  ].filter((x): x is ObservationId => typeof x === "string");
+    ...(amended?.observation_ids ?? []),
+  ].filter((x) => x !== undefined);
 
   // ── the rulebook — produce confidence, flags, resolved close, status ─────────────────────────────
   let confidence: Confidence;
   let conflictFlags: ConflictFlag[] = [];
   let resolvedCloseUtc: string | null = null;
   let resolvedCloseDisplay: string | null = null;
-  let conflict: ConflictRecord | null = null;
 
   const frHasDate = frEastern !== null;
   const regsHasDate = regsEastern !== null;
-  const regsWithdrawn = regsFields?.withdrawn === true;
-  // CROSS-SOURCE "reads open": the OTHER source (FR) is present AND reads open (a valid close date).
-  // Strictly cross-source — Regs's OWN openForComment is NOT counted, so withdrawn_vs_open only fires
-  // when BOTH observations exist, which guarantees a ConflictRecord can always be emitted for it
-  // (suppression is never silence). A Regs-only / internally-contradictory withdrawal is handled below.
-  const frReadsOpen = fr !== null && frHasDate;
+  const regsWithdrawn = regsFields.withdrawn === true;
 
   // The FR date-only close, resolved to its 11:59:59 p.m. ET operative instant (the convention).
   const frResolvedUtc = frEastern ? frCloseDateToUtcInstant(frEastern) : null;
@@ -402,7 +361,7 @@ export function reconcile(
       : `closes ${d} at 11:59 p.m. ET (inferred from FR date-only value)`;
   const regsDisplay = (d: string) => `closes ${d} (per Regulations.gov)`;
 
-  if (regsWithdrawn && frReadsOpen) {
+  if (regsWithdrawn && frHasDate) {
     // ── CONFLICTING — withdrawn_vs_open (strictly CROSS-SOURCE) ──────────────────────────────────────
     // Regs marks the notice withdrawn while the OTHER source (FR) reads open. A real cross-source
     // disagreement, not a tz artifact. Because BOTH observations exist (fr && regs), a ConflictRecord is
@@ -448,7 +407,7 @@ export function reconcile(
     conflictFlags = ["fr_regs_date_mismatch"];
     resolvedCloseUtc = regsCloseUtcInstant;
     resolvedCloseDisplay = regsDisplay(regsEastern);
-  } else if (frHasDate && regsHasDate && frEastern === regsEastern) {
+  } else if (frHasDate && regsHasDate) {
     // ── HIGH — both sources agree on the SAME America/New_York calendar date ─────────────────────────
     // Eastern-date agreement = HIGH (product-ratified). When the close ALSO differs in its UTC calendar
     // day (frEastern !== regsUtc — the normal 11:59 p.m. ET close stored as the NEXT UTC day, the
@@ -456,32 +415,24 @@ export function reconcile(
     // contract's superRefine permits tz_normalization_only with HIGH (it only forbids it with
     // CONFLICTING), so the window still passes ParticipationWindow.parse.
     const tzArtifact = frEastern !== regsUtc;
-    if (regsFields?.openForComment === false) {
-      // Eastern dates agree but Regs says NOT open for comment — degrade to MEDIUM (the contradiction-
-      // free agreement is gone), keep the agreed close. Attach tz_normalization_only here too if the
-      // UTC day differs.
-      confidence = "medium";
-      conflictFlags = tzArtifact ? ["tz_normalization_only"] : [];
-      resolvedCloseUtc = regsCloseUtcInstant;
-      resolvedCloseDisplay = regsDisplay(regsEastern);
-    } else {
-      confidence = "high";
-      conflictFlags = tzArtifact ? ["tz_normalization_only"] : [];
-      resolvedCloseUtc = regsCloseUtcInstant;
-      resolvedCloseDisplay = regsDisplay(regsEastern);
-    }
-  } else if (regsHasDate && !frHasDate) {
+    // Regs says NOT open for comment — degrade to MEDIUM (the contradiction-free agreement is gone), keep
+    // the agreed close.
+    confidence = regsFields.openForComment === false ? "medium" : "high";
+    conflictFlags = tzArtifact ? ["tz_normalization_only"] : [];
+    resolvedCloseUtc = regsCloseUtcInstant;
+    resolvedCloseDisplay = regsDisplay(regsEastern);
+  } else if (regsHasDate) {
     // ── MEDIUM — single source (Regs only) ──────────────────────────────────────────────────────────
     // One source with a usable close, no contradiction. allowLateComments=true creates a formal-close-
     // vs-practical-close ambiguity (docketclock.md MEDIUM row) -> surface late_comment_ambiguous.
     confidence = "medium";
-    if (regsFields?.allowLateComments === true)
+    if (regsFields.allowLateComments === true)
       conflictFlags = ["late_comment_ambiguous"];
     resolvedCloseUtc = regsCloseUtcInstant;
     resolvedCloseDisplay = regsDisplay(regsEastern);
   } else if (
-    regsFields?.commentEndDate == null &&
-    regsFields?.openForComment === true
+    regsFields.commentEndDate === null &&
+    regsFields.openForComment === true
   ) {
     // ── LOW — null_end_date_open_status ─────────────────────────────────────────────────────────────
     // Regs commentEndDate null but openForComment=true (the FR 2025-03547 pattern). LOW REQUIRES a
@@ -499,7 +450,7 @@ export function reconcile(
       conflictFlags = ["null_end_date_open_status"];
       resolvedCloseUtc = null;
     }
-  } else if (frHasDate && !regsHasDate) {
+  } else if (frHasDate) {
     // ── single source (FR only) ─────────────────────────────────────────────────────────────────────
     // If there is a Regs observation but it lacks a date (and did NOT hit the open-status branch above),
     // that is "one source, no contradiction" => MEDIUM. If there is NO Regs observation at all, this is
@@ -509,7 +460,7 @@ export function reconcile(
     resolvedCloseDisplay = frDisplay(frEastern);
     if (regs !== null) {
       confidence = "medium";
-      if (regsFields?.allowLateComments === true)
+      if (regsFields.allowLateComments === true)
         conflictFlags = ["late_comment_ambiguous"];
     } else {
       confidence = "low";
@@ -527,21 +478,12 @@ export function reconcile(
   if (amended) conflictFlags = [...conflictFlags, "fr_close_amended"];
 
   // ── status (WindowStatus) — kept simple + documented ─────────────────────────────────────────────
-  // withdrawn if Regs says so; else open if Regs openForComment OR a future close; else closed if the
-  // close is in the past; else unknown.
-  let status: WindowStatus;
-  if (regsWithdrawn) {
-    status = "withdrawn";
-  } else if (
-    regsFields?.openForComment === true ||
-    (resolvedCloseUtc !== null && new Date(resolvedCloseUtc) > now)
-  ) {
-    status = "open";
-  } else if (resolvedCloseUtc !== null && new Date(resolvedCloseUtc) <= now) {
-    status = "closed";
-  } else {
-    status = "unknown";
-  }
+  // withdrawn if Regs says so; else open if Regs openForComment; else by the close (statusAt).
+  let status: WindowStatus = regsWithdrawn
+    ? "withdrawn"
+    : regsFields.openForComment === true
+      ? "open"
+      : statusAt(resolvedCloseUtc, now);
 
   // ── Honor-the-verdict rule (reconcile-v2.1; ADR 0010 — amended by reconcile-v2.2; ADR 0014) ─────
   // Newer source evidence invalidates the latest human verdict, except Regulations.gov refreshes
@@ -580,13 +522,14 @@ export function reconcile(
   const honored = selectHonoredVerdict(observations, options);
 
   if (honored && honored.verdict.kind !== "escalate") {
-    const honoredVerdict = honored.verdict;
     conflictFlags = [
       ...conflictFlags,
-      honoredVerdict.reviewer === "agent" ? "agent_resolved" : "human_resolved",
+      honored.verdict.reviewer === "agent"
+        ? "agent_resolved"
+        : "human_resolved",
     ];
     currentObservationIds.push(honored.observation.observation_id);
-    switch (honoredVerdict.kind) {
+    switch (honored.verdict.kind) {
       case "pin_close": {
         // The operator asserts the operative close. Date-only, so the 11:59:59 p.m. ET convention
         // applies exactly as it does to an FR date-only value; the display carries the calendar date
@@ -595,11 +538,11 @@ export function reconcile(
         // The attribution names the DECIDING authority (ADR 0015): the legacy wording for a human
         // (every pre-0.11.0 row keeps its exact display), "agent review" when reviewer=agent — a
         // consumer-facing field must not claim a person authorized what an autopilot chose.
-        const pinned = honoredVerdict.pinned_close_date!;
+        const pinned = honored.verdict.pinned_close_date!;
         resolvedCloseUtc = frCloseDateToUtcInstant(pinned);
-        resolvedCloseDisplay = `closes ${pinned} at 11:59 p.m. ET (pinned by ${honoredVerdict.reviewer === "agent" ? "agent" : "human"} review)`;
+        resolvedCloseDisplay = `closes ${pinned} at 11:59 p.m. ET (pinned by ${honored.verdict.reviewer === "agent" ? "agent" : "human"} review)`;
         confidence = "high";
-        status = new Date(resolvedCloseUtc) > now ? "open" : "closed";
+        status = statusAt(resolvedCloseUtc, now);
         break;
       }
       case "confirm_withdrawn": {
@@ -617,26 +560,22 @@ export function reconcile(
         // ambiguously). Status only — no pinned date exists on this kind (contract forbids it), so
         // the machine's close/confidence stand, EXCEPT a CONFLICTING machine verdict must degrade:
         // the honored overlay never leaves confidence=conflicting (no live ConflictRecord while
-        // honored), so it drops to LOW with the machine's carried (disputed) close, or UNKNOWN when
-        // no close exists. An operator who also knows the new close should pin_close instead.
+        // honored), so it drops to LOW with the machine's carried (disputed) close — both CONFLICTING
+        // branches carry one. An operator who also knows the new close should pin_close instead.
         status = "open";
-        if (confidence === "conflicting")
-          confidence = resolvedCloseUtc !== null ? "low" : "unknown";
+        if (confidence === "conflicting") confidence = "low";
         break;
       }
       case "dismiss_conflict": {
         // The operator asserts the detected disagreement is noise (a known artifact class), NOT a
         // choice of winner — dismissal removes the alarm without adding corroboration, so it lands
-        // at LOW with the machine's carried close (UNKNOWN when null), never MEDIUM/HIGH. An
+        // at LOW with the machine's carried close, never MEDIUM/HIGH. An
         // operator who knows the actual close should pin_close. Status: the normal machine status
         // rule already ran above and stands (a dismissed withdrawn_vs_open keeps status=withdrawn —
         // dismissing does not un-withdraw; confirm_withdrawn/confirm_reopened assert status).
-        if (confidence === "conflicting")
-          confidence = resolvedCloseUtc !== null ? "low" : "unknown";
+        if (confidence === "conflicting") confidence = "low";
         break;
       }
-      case "escalate":
-        break; // unreachable: the enclosing `if` skips an honored escalation
     }
   }
 
@@ -658,7 +597,7 @@ export function reconcile(
     resolved_close_utc: resolvedCloseUtc,
     resolved_close_display: resolvedCloseDisplay,
     raw_fr_close_date: rawFrEastern,
-    raw_regs_close_datetime: regsFields?.commentEndDate ?? null,
+    raw_regs_close_datetime: regsFields.commentEndDate,
     confidence,
     conflict_flags: conflictFlags,
     status,
@@ -672,34 +611,28 @@ export function reconcile(
   };
 
   // ── emit a ConflictRecord for the CONFLICTING cases (proof feed) ─────────────────────────────────
-  // Every CONFLICTING verdict is now strictly cross-source (both observations present), so this guard
-  // ALWAYS fires when isConflicting — suppression is never silence.
-  if (isConflicting && fr && regs) {
-    conflict = {
-      ocd_id: ocdId,
-      observation_a_id: fr.observation_id,
-      observation_b_id: regs.observation_id,
-      source_a: fr.source,
-      source_b: regs.source,
-      // This per-ocd_id engine only ever emits CROSS-SOURCE (FR↔Regs, intra-window) conflicts: both
-      // observations share `ocd_id`, so the 0.4.0 cross-window fields take their cross_source defaults
-      // (ocd_id_b/govinfo_url_b null). The cross-window (chain) emission lives in the #31 chain pass.
-      conflict_scope: "cross_source",
-      ocd_id_b: null,
-      govinfo_url_b: null,
-      conflict_flags: conflictFlags,
-      govinfo_url: govinfo,
-      detected_at: nowIso,
-    };
-  }
-
   // INVARIANT: a CONFLICTING window MUST always carry a ConflictRecord (the proof feed can never be
-  // silent on a conflict). This holds because withdrawn_vs_open and fr_regs_date_mismatch are the only
-  // CONFLICTING branches and both require fr && regs present.
-  if (isConflicting && !conflict)
-    throw new Error(
-      "reconcile: invariant violated — a CONFLICTING window produced no ConflictRecord (suppression must never be silence)",
-    );
+  // silent on a conflict). withdrawn_vs_open and fr_regs_date_mismatch are the only CONFLICTING branches
+  // and both require an FR and a Regs close, so both observations are here; if that ever stops holding,
+  // this throws rather than staying silent.
+  const conflict: ConflictRecord | null = isConflicting
+    ? {
+        ocd_id: ocdId,
+        observation_a_id: fr!.observation_id,
+        observation_b_id: regs!.observation_id,
+        source_a: fr!.source,
+        source_b: regs!.source,
+        // This per-ocd_id engine only ever emits CROSS-SOURCE (FR↔Regs, intra-window) conflicts: both
+        // observations share `ocd_id`, so the 0.4.0 cross-window fields take their cross_source defaults
+        // (ocd_id_b/govinfo_url_b null). The cross-window (chain) emission lives in the #31 chain pass.
+        conflict_scope: "cross_source",
+        ocd_id_b: null,
+        govinfo_url_b: null,
+        conflict_flags: conflictFlags,
+        govinfo_url: govinfo,
+        detected_at: nowIso,
+      }
+    : null;
 
   // ── VALIDATE against the frozen contract — never emit an illegal window/conflict ─────────────────
   const wParsed = ParticipationWindow.safeParse(window);
@@ -707,13 +640,8 @@ export function reconcile(
     throw new Error(
       `reconcile: derived window failed the ParticipationWindow contract: ${JSON.stringify(wParsed.error.issues)}`,
     );
-  if (conflict) {
-    const cParsed = ConflictRecord.safeParse(conflict);
-    if (!cParsed.success)
-      throw new Error(
-        `reconcile: derived conflict failed the ConflictRecord contract: ${JSON.stringify(cParsed.error.issues)}`,
-      );
-  }
-
-  return { window: wParsed.data, conflict };
+  return {
+    window: wParsed.data,
+    conflict: conflict && ConflictRecord.parse(conflict),
+  };
 }

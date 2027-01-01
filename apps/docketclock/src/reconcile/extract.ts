@@ -16,15 +16,18 @@
  */
 
 import { FrDocumentNumber } from "@yokel/contracts";
+import { validCalendarDate } from "./eastern-date.js";
 
 function frDocumentNumberOrNull(v: string | null): FrDocumentNumber | null {
   return v === null ? null : FrDocumentNumber.parse(v);
 }
 
-function asObj(v: unknown): Record<string, unknown> | null {
-  return v && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : null;
+/**
+ * A JSON value's fields by name. Every value but null / undefined can be asked for one, and anything
+ * that isn't an object holding it answers undefined, which the readers below turn into null.
+ */
+function fields(v: unknown): Record<string, unknown> {
+  return (v ?? {}) as Record<string, unknown>;
 }
 function asStr(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
@@ -39,30 +42,12 @@ function asStrArray(v: unknown): string[] {
 }
 
 /**
- * Validate a "YYYY-MM-DD" calendar date as REAL — correct shape AND a date that actually exists.
- * Returns the input string when valid, else null. This rejects out-of-range month/day (2026-13-01,
- * 2026-00-15) AND silent rollover (2026-02-30 -> Mar 2) by constructing the date and requiring its
- * components to round-trip exactly to the input. A bad FR `comments_close_on` is thus treated as ABSENT
- * (null) — the reconcile rulebook then degrades to UNKNOWN rather than throwing or fabricating a date.
+ * A "YYYY-MM-DD" date that really exists, else null. A bad FR `comments_close_on` (2026-13-01, or
+ * 2026-02-30, which Date would roll over to Mar 2) is thus treated as ABSENT — the reconcile rulebook then
+ * degrades to UNKNOWN rather than throwing or fabricating a date.
  */
 function asCalendarDate(v: unknown): string | null {
-  const s = asStr(v);
-  if (!s) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return null;
-  const [, y, mo, d] = m;
-  const year = Number(y);
-  const month = Number(mo);
-  const day = Number(d);
-  // Construct in UTC and require an exact round-trip — catches both out-of-range and rollover.
-  const dt = new Date(Date.UTC(year, month - 1, day));
-  if (
-    dt.getUTCFullYear() !== year ||
-    dt.getUTCMonth() !== month - 1 ||
-    dt.getUTCDate() !== day
-  )
-    return null;
-  return s;
+  return validCalendarDate(asStr(v));
 }
 
 export interface FrFields {
@@ -97,14 +82,14 @@ export interface FrFields {
  * the number itself (trimmed); anything empty is null.
  */
 export function frDocNumberFromUrl(v: unknown): string | null {
-  const s = asStr(v)?.trim();
-  if (!s) return null;
-  const seg = (s.split(/[?#]/)[0] ?? "")
-    .split("/")
-    .findLast((p) => p.length > 0);
-  if (!seg) return null;
-  const num = seg.replace(/\.json$/i, "");
-  return num.length > 0 ? num : null;
+  return (
+    asStr(v)
+      ?.trim()
+      .replace(/[?#].*/, "")
+      .split("/")
+      .findLast((segment) => segment !== "")
+      ?.replace(/\.json$/i, "") || null
+  );
 }
 
 /**
@@ -119,28 +104,14 @@ export function derivedIsCorrection(row: {
   is_correction: boolean;
   raw: unknown;
 }): boolean {
-  if (row.is_correction) return true;
-  const doc = asObj(row.raw);
-  return doc !== null && frDocNumberFromUrl(doc.correction_of) !== null;
+  return (
+    row.is_correction ||
+    frDocNumberFromUrl(fields(row.raw).correction_of) !== null
+  );
 }
 
 export function extractFr(raw: unknown): FrFields {
-  const doc = asObj(raw);
-  if (!doc)
-    return {
-      commentsCloseOn: null,
-      datesText: null,
-      title: null,
-      publicationDate: null,
-      documentNumber: null,
-      commentUrl: null,
-      docketIds: [],
-      rin: null,
-      rins: [],
-      citation: null,
-      correctionOf: null,
-      corrections: [],
-    };
+  const doc = fields(raw);
   // FR's real RIN field is the PLURAL ARRAY `regulation_id_numbers` (the singular `regulation_id_number`
   // comes back null on every live document). Read the array; the single `rin` projection takes its first
   // element (primary RIN) for the contract column, while `rins` keeps the full set for the chain pass.
@@ -159,7 +130,7 @@ export function extractFr(raw: unknown): FrFields {
     documentNumber: frDocumentNumberOrNull(asStr(doc.document_number)),
     commentUrl: asStr(doc.comment_url),
     docketIds: asStrArray(doc.docket_ids),
-    rin: rins.length > 0 ? rins[0]! : null,
+    rin: rins[0] ?? null,
     rins,
     citation: asStr(doc.citation)?.trim() || null,
     correctionOf: frDocNumberFromUrl(doc.correction_of),
@@ -179,18 +150,7 @@ export interface RegsFields {
 }
 
 export function extractRegs(raw: unknown): RegsFields {
-  const doc = asObj(raw);
-  const data = doc ? asObj(doc.data) : null;
-  const attrs = data ? asObj(data.attributes) : null;
-  if (!attrs)
-    return {
-      commentEndDate: null,
-      openForComment: null,
-      withdrawn: null,
-      allowLateComments: null,
-      withinCommentPeriod: null,
-      docketId: null,
-    };
+  const attrs = fields(fields(fields(raw).data).attributes);
   return {
     commentEndDate: asStr(attrs.commentEndDate),
     openForComment: asBool(attrs.openForComment),
